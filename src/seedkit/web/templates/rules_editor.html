@@ -11,7 +11,7 @@
       <span class="mono muted" style="font-size:12px">{{ rules_path }}</span></p>
   </div>
 </header>
-<form method="post" action="/rules/yaml" class="editor-layout">
+<form method="post" action="/rules/yaml" class="editor-layout" data-editor-root data-scope="file">
   <div class="card flush editor-card">
     <div class="card-head" style="padding:14px 18px; margin:0; border-bottom:1px solid var(--border)">
       <h2>cleanup-rules.yaml</h2>
@@ -20,42 +20,25 @@
         <button class="btn sm primary">{{ icon("check", "sm") }} {{ _("Enregistrer") }}</button>
       </div>
     </div>
-    <textarea name="text" id="rules-text" class="code-editor" spellcheck="false" autocomplete="off"
-              hx-post="/rules/yaml/check" hx-trigger="input changed delay:500ms, load" hx-target="#rules-check">{{ text }}</textarea>
+    <div class="editor-body">
+      <textarea name="text" id="rules-text" class="code-editor" spellcheck="false" autocomplete="off" data-editor="file"
+                aria-label="cleanup-rules.yaml"
+                hx-post="/rules/yaml/check" hx-trigger="input changed delay:500ms, load" hx-target="#rules-check">{{ text }}</textarea>
+      <div class="sk-diagnostics" data-diagnostics aria-live="polite"></div>
+      <p class="sk-shortcuts">{{ _("Ctrl-Espace : suggestions · Ctrl-F : rechercher · Ctrl-S : enregistrer") }}</p>
+    </div>
   </div>
   <aside class="stack">
+    <section class="card sk-help" data-help-panel>
+      <h2>{{ _("Aide") }}</h2>
+      <div class="sk-help-card" data-help-card>
+        <p class="muted" style="margin:0">{{ _("Place le curseur sur un champ pour voir son explication.") }}</p>
+      </div>
+      <div data-help-fields></div>
+    </section>
     <div id="rules-check">
       {% if errors %}{% include "partials/rules_check.html" %}{% endif %}
     </div>
-    <details class="card" open>
-      <summary style="cursor:pointer; font-weight:650">{{ _("Aide-mémoire") }}</summary>
-      <div class="ref">
-        <h4>{{ _("Structure") }}</h4>
-        <pre class="mono">version: 1
-protect:
-  - name: …
-    when: { tag: keep }
-rules:
-  - name: …
-    when: { … }
-    keep: best_ratio      # {{ _("doublons") }}
-    select: { order_by: efficiency_30d, until_free: 200 GiB }
-    delete_files: true
-    auto: false           # {{ _("suppression automatique") }}
-    grace: 3d</pre>
-        <h4>{{ _("Conditions") }}</h4>
-        <p class="muted">{{ _("Toutes les conditions d'un « when » doivent être vraies. Combine avec any: [...], all: [...], not: {...}.") }}</p>
-        <table class="table ref-table">
-          {% for name, kind, label in fields %}
-            <tr><td class="mono">{{ name }}</td><td class="muted">{{ label }}</td><td class="mono dim">{{ {"size": '"< 500 MiB"', "duration": '">= 45d"', "float": '"< 0.01"', "int": '">= 3"', "str": "Acme", "tags": "keep", "text": '"~ 1080p"', "bool": "true", "duplicate": "same_title"}[kind] }}</td></tr>
-          {% endfor %}
-        </table>
-        <h4>{{ _("Valeurs") }}</h4>
-        <p class="muted">{{ _("Opérateurs : >=, <=, >, <, ==, != et les intervalles « 1..5 GiB ». Tailles : MiB, GiB, TiB (ou Mo, Go, To). Durées : h, d, w, mo, y. Une liste vaut « l'un de ».") }}</p>
-        <h4>{{ _("Doublons") }}</h4>
-        <p class="muted"><code>same_files</code>, <code>same_title</code>, <code>episode_in_pack</code> · keep : <code>highest_quality</code>, <code>best_ratio</code>, <code>best_efficiency</code>, <code>most_seeders</code>, <code>oldest</code>, <code>newest</code>, <code>largest</code>, <code>smallest</code></p>
-      </div>
-    </details>
   </aside>
 </form>
 <script>

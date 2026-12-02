@@ -288,3 +288,18 @@ def test_static_is_gzipped(settings):
     with make_client(settings) as client:
         r = client.get("/static/vendor/codemirror6/@codemirror/view/dist/index.js", headers={"accept-encoding": "gzip"})
     assert r.status_code == 200 and r.headers.get("content-encoding") == "gzip"
+
+
+def test_yaml_page_has_editor_and_help(settings):
+    with make_client(settings) as client:
+        page = client.get("/rules/yaml").text
+    for marker in ('data-editor="file"', "data-help-panel", "data-help-card", "data-help-fields", "data-diagnostics"):
+        assert marker in page, marker
+    assert "Aide-mémoire" not in page
+
+
+def test_rule_form_has_condition_editor(settings):
+    with make_client(settings) as client:
+        page = client.get("/rules/new").text
+    for marker in ('data-editor="condition"', "data-help-panel", "data-diagnostics", "SeedkitEditor"):
+        assert marker in page, marker

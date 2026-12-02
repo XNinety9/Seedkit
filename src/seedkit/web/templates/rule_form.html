@@ -68,9 +68,15 @@
         </div>
         {{ field_errors("rows") }}
       </div>
-      <div data-advanced {{ "hidden" if f.advanced is none }}>
-        <textarea name="advanced" class="code-editor" style="min-height:160px" spellcheck="false">{{ f.advanced or "" }}</textarea>
-        <p class="muted" style="font-size:12.5px">{{ _("Combine avec any: [...], all: [...], not: {...}.") }}</p>
+      <div data-advanced data-editor-root data-scope="condition" {{ "hidden" if f.advanced is none }}>
+        <textarea name="advanced" class="code-editor" style="min-height:160px" spellcheck="false" data-editor="condition"
+                  aria-label="{{ _('Condition en YAML') }}">{{ f.advanced or "" }}</textarea>
+        <div class="sk-diagnostics" data-diagnostics aria-live="polite"></div>
+        <p class="sk-shortcuts">{{ _("Combine avec any: [...], all: [...], not: {...}.") }} {{ _("Ctrl-Espace : suggestions · Ctrl-F : rechercher · Ctrl-S : enregistrer") }}</p>
+        <div class="sk-help" data-help-panel>
+          <div class="sk-help-card" data-help-card></div>
+          <details><summary>{{ _("Tous les champs") }}</summary><div data-help-fields></div></details>
+        </div>
         {% if f.advanced is none %}<button type="button" class="btn sm ghost" data-to-rows>{{ _("Revenir aux lignes") }}</button>{% endif %}
         {{ field_errors("advanced") }}
       </div>
@@ -154,6 +160,7 @@
       form.querySelector("[data-mode]").value = yaml ? "advanced" : "rows";
       form.querySelector("[data-rows]").hidden = yaml;
       form.querySelector("[data-advanced]").hidden = !yaml;
+      if (yaml && window.SeedkitEditor) window.SeedkitEditor.refresh();
       changed();
     }
   });
