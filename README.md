@@ -70,8 +70,9 @@ Autres commandes : `seedkit collect` (une collecte puis quitte), `seedkit backup
 
 ## Règles de nettoyage
 
-La surveillance et le nettoyage sont pilotés par un fichier YAML (`SEEDKIT_CLEANUP_RULES`, par défaut
-`data/cleanup-rules.yaml`, créé avec des exemples commentés à la première visite). Il se gère depuis l'écran
+La surveillance et le nettoyage sont pilotés par un fichier YAML (`SEEDKIT_RULES`, par défaut `data/rules.yaml`,
+créé avec des exemples commentés à la première visite ; un ancien `cleanup-rules.yaml` est renommé tout seul, et
+l'ancienne variable `SEEDKIT_CLEANUP_RULES` reste acceptée). Il se gère depuis l'écran
 *Règles* : un formulaire par règle avec un aperçu en direct des torrents trouvés, ou l'éditeur YAML pour tout le
 fichier.
 

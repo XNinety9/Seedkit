@@ -14,7 +14,7 @@
 <form method="post" action="/rules/yaml" class="editor-layout" data-editor-root data-scope="file">
   <div class="card flush editor-card">
     <div class="card-head" style="padding:14px 18px; margin:0; border-bottom:1px solid var(--border)">
-      <h2>cleanup-rules.yaml</h2>
+      <h2>{{ rules_name }}</h2>
       <div class="row">
         <a class="btn sm ghost" href="/rules">{{ _("Annuler") }}</a>
         <button class="btn sm primary">{{ icon("check", "sm") }} {{ _("Enregistrer") }}</button>
@@ -23,7 +23,7 @@
     <div class="editor-body">
       <div class="sk-examples" data-examples></div>
       <textarea name="text" id="rules-text" class="code-editor" spellcheck="false" autocomplete="off" data-editor="file"
-                aria-label="cleanup-rules.yaml"
+                aria-label="{{ rules_name }}"
                 hx-post="/rules/yaml/check" hx-trigger="input changed delay:500ms, load" hx-target="#rules-check">{{ text }}</textarea>
       <div class="sk-diagnostics" data-diagnostics aria-live="polite"></div>
       <p class="sk-shortcuts">{{ _("Ctrl-Espace : suggestions · Ctrl-F : rechercher · Ctrl-S : enregistrer") }}</p>

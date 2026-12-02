@@ -164,7 +164,7 @@ def test_background_load_never_creates_the_rules_file(settings):
 
     text, _, errors = rulesfile.load(settings, create=False)
     assert (text, errors) == ("", [])
-    assert not settings.seedkit_cleanup_rules.exists()
+    assert not settings.seedkit_rules.exists()
 
 
 WATCH = (

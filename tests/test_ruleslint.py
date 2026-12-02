@@ -111,7 +111,7 @@ def test_warnings_do_not_block_save(settings):
     client = TestClient(create_app(settings, start_jobs=False, client=FakeClient()))
     text = "rules:\n  - name: A\n    action: watch\n    when: { ratio: '< 1', ratio: '< 2' }\n"
     r = client.post("/rules/yaml", data={"text": text}, follow_redirects=False)
-    assert r.status_code == 303 and settings.seedkit_cleanup_rules.read_text() == text
+    assert r.status_code == 303 and settings.seedkit_rules.read_text() == text
 
 
 LAUGHS = (

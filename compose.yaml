@@ -9,7 +9,7 @@ services:
     environment:
       # Always inside the mounted volume, whatever .env says (a relative path would be lost on upgrade).
       SEEDKIT_DB: /data/seedkit.db
-      SEEDKIT_CLEANUP_RULES: /data/cleanup-rules.yaml
+      SEEDKIT_RULES: /data/rules.yaml
       SEEDKIT_HOST: 0.0.0.0
       SEEDKIT_PORT: "8337"
     ports:

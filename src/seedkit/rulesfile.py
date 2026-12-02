@@ -201,8 +201,29 @@ def default_watch(lang: str) -> tuple[Rule, ...]:
     return parse("rules:\n" + (WATCH_FR if lang == "fr" else WATCH_EN)).rules
 
 
+LEGACY_NAME = "cleanup-rules.yaml"  # the file's name before it held watch rules too
+SUFFIXES = ("", ".bak", ".pre-watch")
+
+
 def path(settings: Settings) -> Path:
-    return settings.seedkit_cleanup_rules
+    """The rules file. A path to the former `cleanup-rules.yaml` means `rules.yaml` in the same directory, and an
+    existing `cleanup-rules.yaml` (with its backups) is renamed once, unless `rules.yaml` already exists."""
+    p = settings.seedkit_rules
+    if p.name == LEGACY_NAME:
+        p = p.with_name("rules.yaml")
+    legacy = p.with_name(LEGACY_NAME)
+    if not p.exists() and legacy.is_file():
+        try:
+            for suffix in SUFFIXES:
+                old = legacy.with_name(LEGACY_NAME + suffix)
+                new = p.with_name(p.name + suffix)
+                if old.exists() and not new.exists():
+                    old.rename(new)
+            log.info("Renamed %s to %s", legacy, p)
+        except OSError as exc:  # read-only directory: keep using the old file
+            log.warning("Could not rename %s to %s: %s", legacy, p, exc)
+            return legacy
+    return p
 
 
 def read(settings: Settings) -> str:

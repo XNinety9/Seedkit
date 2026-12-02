@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,7 +15,10 @@ class Settings(BaseSettings):
     qbit_verify_tls: bool = True
 
     seedkit_db: Path = Path("data/seedkit.db")
-    seedkit_cleanup_rules: Path = Path("data/cleanup-rules.yaml")
+    # The rules file (watch and cleanup rules). SEEDKIT_CLEANUP_RULES is its former name, still accepted.
+    seedkit_rules: Path = Field(
+        Path("data/rules.yaml"), validation_alias=AliasChoices("seedkit_rules", "seedkit_cleanup_rules")
+    )
     seedkit_interval_minutes: int = 10
     seedkit_host: str = "0.0.0.0"
     seedkit_port: int = 8337

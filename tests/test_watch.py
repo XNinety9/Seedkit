@@ -32,7 +32,7 @@ rules:
 
 @pytest.fixture
 def rules(settings):
-    settings.seedkit_cleanup_rules.write_text(RULES)
+    settings.seedkit_rules.write_text(RULES)
     return settings
 
 
@@ -65,7 +65,7 @@ def test_disabled_and_empty_rules_hidden(rules, session):
 
 
 def test_invalid_file_gives_errors_not_crash(settings, session):
-    settings.seedkit_cleanup_rules.write_text("rules: [oops")
+    settings.seedkit_rules.write_text("rules: [oops")
     library(session)
     view = watch.evaluate(session, settings, now=NOW)
     assert view.groups == [] and view.errors and view.count == 0

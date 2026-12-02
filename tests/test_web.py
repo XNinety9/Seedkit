@@ -125,16 +125,16 @@ def test_rules_editor_check_and_save(settings):
         # an invalid file is never written
         r = client.post("/rules/yaml", data={"text": "rules: [{when: {}}]"})
         assert "chaque règle doit avoir un nom" in r.text
-        assert "Retirés du tracker" in settings.seedkit_cleanup_rules.read_text()
+        assert "Retirés du tracker" in settings.seedkit_rules.read_text()
 
         r = client.post("/rules/yaml", data={"text": "rules: [{name: Gone, when: {unregistered: true}}]"})
         assert r.status_code == 200 and "Gone" in r.text
-        assert settings.seedkit_cleanup_rules.read_text().startswith("rules: [{name: Gone")
-        assert settings.seedkit_cleanup_rules.with_suffix(".yaml.bak").exists()
+        assert settings.seedkit_rules.read_text().startswith("rules: [{name: Gone")
+        assert settings.seedkit_rules.with_suffix(".yaml.bak").exists()
 
 
 def test_cleanup_page_with_broken_rules_file(settings):
-    settings.seedkit_cleanup_rules.write_text("rules: oops")
+    settings.seedkit_rules.write_text("rules: oops")
     with make_client(settings) as client:
         page = client.get("/cleanup").text
         assert "aucune règle n'est appliquée" in page
@@ -161,14 +161,14 @@ rules:
 
 
 def rules_client(settings):
-    settings.seedkit_cleanup_rules.write_text(RULES_FILE)
+    settings.seedkit_rules.write_text(RULES_FILE)
     return make_client(settings)
 
 
 def file_rules(settings, section="rules"):
     from seedkit.ruleset import parse
 
-    return getattr(parse(settings.seedkit_cleanup_rules.read_text()), section)
+    return getattr(parse(settings.seedkit_rules.read_text()), section)
 
 
 def test_rules_page_lists_rules_with_effects(settings):
@@ -189,14 +189,14 @@ def test_toggle_move_delete_write_the_file(settings):
         assert [r.name for r in file_rules(settings)] == ["Gone", "Low ratio", "Fast"]
         client.post("/rules/protect/0/delete", data={"name": "Keep"})
         assert file_rules(settings, "protect") == ()
-        assert settings.seedkit_cleanup_rules.with_suffix(".yaml.bak").exists()
+        assert settings.seedkit_rules.with_suffix(".yaml.bak").exists()
 
 
 def test_stale_index_refused(settings):
     with rules_client(settings) as client:
         r = client.post("/rules/rules/1/delete", data={"name": "Low ratio"}, follow_redirects=False)
         assert r.status_code == 303 and "toast=" in r.headers["location"]
-    assert settings.seedkit_cleanup_rules.read_text() == RULES_FILE
+    assert settings.seedkit_rules.read_text() == RULES_FILE
 
 
 def test_old_editor_url_redirects(settings):
@@ -206,7 +206,7 @@ def test_old_editor_url_redirects(settings):
 
 
 def test_rules_page_with_broken_file(settings):
-    settings.seedkit_cleanup_rules.write_text("rules: oops")
+    settings.seedkit_rules.write_text("rules: oops")
     with make_client(settings) as client:
         page = client.get("/rules").text
     assert 'href="/rules/yaml"' in page and "/toggle" not in page
@@ -237,7 +237,7 @@ def test_form_errors_are_shown_and_nothing_written(settings):
         data["value"] = ["1 GiB"]
         r = client.post("/rules/new", data=data)  # "Gone" already exists
         assert r.status_code == 200 and "nom de règle en double" in r.text
-    assert settings.seedkit_cleanup_rules.read_text() == RULES_FILE
+    assert settings.seedkit_rules.read_text() == RULES_FILE
 
 
 def test_edit_keeps_position_and_unknown_keys(settings):
@@ -269,7 +269,7 @@ def test_preview_shows_matches(settings):
 
 
 def test_delete_confirmation_is_valid_javascript(settings):
-    settings.seedkit_cleanup_rules.write_text(RULES_FILE.replace("name: Gone", "name: A&B"))
+    settings.seedkit_rules.write_text(RULES_FILE.replace("name: Gone", "name: A&B"))
     with make_client(settings) as client:
         page = client.get("/rules").text
     assert "onsubmit='return confirm(" in page and 'onsubmit="return confirm(' not in page
@@ -311,3 +311,9 @@ def test_examples_and_tracker_values_on_editor_pages(settings):
         page = client.get("/rules/new").text
     assert "data-examples" in page
     assert '<datalist id="tracker-values"><option value="acme.org"><option value="tk.acme.net"></datalist>' in page
+
+
+def test_yaml_editor_shows_the_file_name(settings):
+    with make_client(settings) as client:
+        page = client.get("/rules/yaml").text
+    assert "<h2>rules.yaml</h2>" in page and "cleanup-rules.yaml" not in page

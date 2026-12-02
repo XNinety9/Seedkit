@@ -101,7 +101,7 @@ def test_pages_have_no_french_in_english(tmp_path, url):
     settings = Settings(
         qbit_url="http://qbit.invalid",
         seedkit_db=tmp_path / "db.sqlite",
-        seedkit_cleanup_rules=tmp_path / "rules.yaml",
+        seedkit_rules=tmp_path / "rules.yaml",
         seedkit_lang="en",
     )
     app = create_app(settings, start_jobs=False, client=FakeClient())

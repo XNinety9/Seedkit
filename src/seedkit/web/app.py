@@ -476,6 +476,7 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
             errors=errors,
             fields=engine.field_reference(),
             rules_path=str(rulesfile.path(settings)),
+            rules_name=rulesfile.path(settings).name,
         )
 
     @app.post("/rules/yaml/check", response_class=HTMLResponse)
@@ -501,6 +502,7 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
                 errors=exc.errors,
                 fields=engine.field_reference(),
                 rules_path=str(rulesfile.path(settings)),
+                rules_name=rulesfile.path(settings).name,
             )
         return RedirectResponse("/rules?" + urlencode({"toast": tr("Règles enregistrées")}), status_code=303)
 

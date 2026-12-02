@@ -50,7 +50,7 @@ def settings(tmp_path):
     return Settings(
         qbit_url="http://qbit.invalid",
         seedkit_db=tmp_path / "seedkit.db",
-        seedkit_cleanup_rules=tmp_path / "cleanup-rules.yaml",
+        seedkit_rules=tmp_path / "rules.yaml",
         seedkit_lang="fr",
     )
 

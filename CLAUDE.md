@@ -30,7 +30,7 @@ uv run seedkit check | serve | collect | tui | backup DIR
   watch | propose | auto`), `engine.py` (évaluation + explications ; les règles `watch` vont dans
   `Evaluation.watch`, sans garde-fous, et n'alimentent jamais les candidats), `duplicates.py` (unités par `content_path`, groupes same_files /
   same_title / episode_in_pack), `releases.py` (analyse des noms de release), `autoclean.py` (règles `auto`,
-  délai de grâce, table `AutoPending`), `rulesfile.py` (fichier `data/cleanup-rules.yaml`, modèles FR/EN, règles
+  délai de grâce, table `AutoPending`), `rulesfile.py` (fichier `data/rules.yaml`, ex-`cleanup-rules.yaml` renommé au premier accès, modèles FR/EN, règles
   `watch` par défaut et migration unique des anciens fichiers), `rulesedit.py` (modifier une règle dans le YAML),
   `rulesform.py` (formulaire ↔ règle), `rulesdoc.py` (fiche de chaque champ et clé → `/rules/schema.json`),
   `ruleslint.py` (erreurs du validateur + avertissements, avec ligne/colonne → `/rules/lint`).
