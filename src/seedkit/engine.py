@@ -23,6 +23,8 @@ FIELD_LABELS = {
     "state": "état",
     "hnr": "statut H&R",
     "unregistered": "non enregistré",
+    "tracker_error": "tracker en erreur",
+    "complete": "terminé",
     "duplicate": "doublon",
     "size": "taille",
     "uploaded": "uploadé",

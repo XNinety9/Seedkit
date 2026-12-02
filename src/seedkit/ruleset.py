@@ -7,10 +7,18 @@ A rules file is YAML:
       - name: Favorites
         when: { tag: keep }
     rules:
+      - name: Low ratio
+        action: watch   # only listed on the watch page; never deleted
+        level: warning  # or critical
+        notify: false
+        when: { ratio: "< 0.1" }
       - name: Dormant
+        action: propose # propose (default): offered on the Cleanup screen
         when: { tracker: Acme, seed_time: ">= 45d", upload_30d: "< 500 MiB" }
         delete_files: true
-        auto: false     # true = delete automatically after `grace` (needs SEEDKIT_ALLOW_DELETE)
+      - name: Removed
+        action: auto    # delete automatically after `grace` (needs SEEDKIT_ALLOW_DELETE)
+        when: { unregistered: true }
         grace: 3d
       - name: Season packs win
         when: { duplicate: episode_in_pack }
@@ -53,6 +61,8 @@ TORRENT_FIELDS = {
     "state": "str",
     "hnr": "str",
     "unregistered": "bool",
+    "tracker_error": "bool",
+    "complete": "bool",
     "duplicate": "duplicate",
     "size": "size",
     "uploaded": "size",
@@ -80,6 +90,10 @@ KEEP_STRATEGIES = (
 DEFAULT_KEEP = {"same_files": "best_ratio", "same_title": "highest_quality", "episode_in_pack": "pack"}
 HNR_VALUES = ("safe", "pending", "at_risk", "no_rule", "downloading")
 OPERATORS = (">=", "<=", "!=", "==", ">", "<")
+ACTIONS = ("watch", "propose", "auto")
+LEVELS = ("warning", "critical")
+CLEANUP_ONLY = ("select", "grace", "delete_files")
+WATCH_ONLY = ("level", "notify")
 DEFAULT_GRACE = 3 * 86400
 
 
@@ -134,9 +148,19 @@ class Rule:
     delete_files: bool = True
     keep: str | None = None
     select: Select | None = None
-    auto: bool = False
+    action: str = "propose"
     grace: int = DEFAULT_GRACE
     enabled: bool = True
+    level: str = "warning"
+    notify: bool = False
+
+    @property
+    def auto(self) -> bool:
+        return self.action == "auto"
+
+    @property
+    def watch(self) -> bool:
+        return self.action == "watch"
 
     def leaves(self) -> list[Leaf]:
         return list(_leaves(self.when))
@@ -299,7 +323,7 @@ def _rule(raw, path: str, errors: list, protect: bool) -> Rule | None:
         errors.append((path, tr("une règle doit être un dictionnaire")))
         return None
     allowed = {"name", "when", "enabled"} if protect else {
-        "name", "when", "enabled", "delete_files", "keep", "select", "auto", "grace",
+        "name", "when", "enabled", "delete_files", "keep", "select", "auto", "grace", "action", "level", "notify",
     }  # fmt: skip
     for key in raw:
         if key not in allowed:
@@ -316,6 +340,18 @@ def _rule(raw, path: str, errors: list, protect: bool) -> Rule | None:
     if protect:
         return rule
 
+    action = _action(raw, path, errors)
+    for key in CLEANUP_ONLY if action == "watch" else WATCH_ONLY:
+        if key in raw:
+            message = (
+                tr("non utilisable avec action: watch")
+                if action == "watch"
+                else tr("réservé aux règles « action: watch »")
+            )
+            errors.append((f"{path}.{key}", message))
+    level = raw.get("level", "warning")
+    if "level" in raw and action == "watch" and level not in LEVELS:
+        errors.append((f"{path}.level", tr("valeur attendue : {values}", values=", ".join(LEVELS))))
     kinds = rule.duplicate_kinds
     keep = raw.get("keep")
     if keep is not None:
@@ -333,7 +369,7 @@ def _rule(raw, path: str, errors: list, protect: bool) -> Rule | None:
             grace = parse_duration(raw["grace"])
         except ValueError as exc:
             errors.append((f"{path}.grace", str(exc)))
-    for key in ("auto", "delete_files", "enabled"):
+    for key in ("auto", "delete_files", "enabled", "notify"):
         if key in raw and not isinstance(raw[key], bool):
             errors.append((f"{path}.{key}", tr("valeur attendue : true ou false")))
     return Rule(
@@ -342,10 +378,26 @@ def _rule(raw, path: str, errors: list, protect: bool) -> Rule | None:
         delete_files=raw.get("delete_files", True) is True,
         keep=keep,
         select=select,
-        auto=raw.get("auto", False) is True,
+        action=action,
         grace=grace,
         enabled=raw.get("enabled", True) is not False,
+        level=level if level in LEVELS else "warning",
+        notify=raw.get("notify", False) is True,
     )
+
+
+def _action(raw: dict, path: str, errors: list) -> str:
+    """The rule's effect; the legacy `auto: true` means `action: auto`."""
+    auto = raw.get("auto")
+    if "action" not in raw:
+        return "auto" if auto is True else "propose"
+    action = raw["action"]
+    if action not in ACTIONS:
+        errors.append((f"{path}.action", tr("valeur attendue : {values}", values=", ".join(ACTIONS))))
+        return "propose"
+    if isinstance(auto, bool) and auto != (action == "auto"):
+        errors.append((f"{path}.action", tr("contredit « auto: {value} »", value=str(auto).lower())))
+    return action
 
 
 def _select(raw, path: str, errors: list) -> Select | None:

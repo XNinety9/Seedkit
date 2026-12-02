@@ -92,3 +92,42 @@ def test_invalid_yaml_reports_line():
     with pytest.raises(RuleSetError) as exc:
         parse("rules:\n  - name: a\n   when: x")
     assert exc.value.errors[0][0].startswith("ligne")
+
+
+def test_action_and_legacy_auto():
+    rs = parse(
+        "rules:\n  - {name: A, when: {ratio: '< 0.1'}, action: watch}\n"
+        "  - {name: B, when: {ratio: '< 0.1'}, auto: true}\n  - {name: C, when: {ratio: '< 0.1'}}"
+    )
+    assert [r.action for r in rs.rules] == ["watch", "auto", "propose"]
+    assert rs.rules[0].watch and rs.rules[1].auto and not rs.rules[2].auto
+
+
+def test_watch_rejects_cleanup_keys_and_accepts_level_notify():
+    with pytest.raises(RuleSetError) as exc:
+        parse(
+            "rules:\n  - {name: A, action: watch, when: {ratio: '< 1'}, grace: 2d, select: {limit: 1}, "
+            "delete_files: false}"
+        )
+    where = [p for p, _ in exc.value.errors]
+    assert {"rules[0].grace", "rules[0].select", "rules[0].delete_files"} <= set(where)
+    r = parse("rules:\n  - {name: A, action: watch, level: critical, notify: true, when: {complete: false}}").rules[0]
+    assert (r.level, r.notify) == ("critical", True)
+
+
+@pytest.mark.parametrize(
+    ("bad", "path"),
+    [
+        ("action: nope", "rules[0].action"),
+        ("action: propose\n    auto: true", "rules[0].action"),
+        ("action: watch\n    level: high", "rules[0].level"),
+        ("action: watch\n    notify: 1", "rules[0].notify"),
+        ("level: critical", "rules[0].level"),
+        ("notify: true", "rules[0].notify"),
+    ],
+)
+def test_action_errors(bad, path):
+    with pytest.raises(RuleSetError) as exc:
+        parse(f"rules:\n  - name: A\n    when: {{ tracker_error: true }}\n    {bad}")
+    assert [p for p, _ in exc.value.errors] == [path]
+    assert "inconnue" not in exc.value.errors[0][1]
