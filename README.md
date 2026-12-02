@@ -44,9 +44,10 @@ Autres commandes : `seedkit collect` (une collecte puis quitte), `seedkit backup
 |---|---|
 | **Tableau de bord** | upload total, 24 h, 7 j ; upload par jour et par tracker ; espace par tracker ; santé H&R ; âge du stock ; meilleurs et moins rentables seeds ; « carte du seed » (taille × upload/jour de chaque torrent) |
 | **Torrents** | recherche instantanée, filtres, tri, progression H&R de chaque torrent |
-| **À surveiller** | non enregistrés, erreurs, trackers en panne, H&R en danger, métadonnées bloquées, téléchargements morts |
+| **À surveiller** | le résultat de tes règles « Surveiller » ; par défaut : H&R en danger, non enregistrés, erreurs, trackers en panne, métadonnées bloquées, téléchargements morts |
 | **Trackers & règles** | regroupement des domaines (ex. `acme.org` + `tk.acme.net` → « Acme »), règles H&R, export/import YAML |
-| **Nettoyage** | moteur de règles (YAML) : candidats expliqués règle par règle, doublons, suppressions automatiques avec délai de grâce ; éditeur avec validation et aperçu en direct |
+| **Règles** | toutes les règles (surveillance et nettoyage) : liste, activation, ordre, formulaire avec aperçu en direct, éditeur YAML |
+| **Nettoyage** | candidats expliqués règle par règle, doublons, suppressions automatiques avec délai de grâce |
 | **Fichiers (SMB)** | fichiers orphelins et manquants, en lecture seule |
 | **Journal** | toutes les actions envoyées à qBittorrent |
 
@@ -69,9 +70,20 @@ Autres commandes : `seedkit collect` (une collecte puis quitte), `seedkit backup
 
 ## Règles de nettoyage
 
-Le nettoyage est piloté par un fichier YAML (`SEEDKIT_CLEANUP_RULES`, par défaut `data/cleanup-rules.yaml`, créé
-avec des exemples commentés à la première visite). Il se modifie depuis l'écran *Nettoyage → Modifier les règles*,
-qui le valide pendant la frappe et montre ce que chaque règle sélectionnerait.
+La surveillance et le nettoyage sont pilotés par un fichier YAML (`SEEDKIT_CLEANUP_RULES`, par défaut
+`data/cleanup-rules.yaml`, créé avec des exemples commentés à la première visite). Il se gère depuis l'écran
+*Règles* : un formulaire par règle avec un aperçu en direct des torrents trouvés, ou l'éditeur YAML pour tout le
+fichier.
+
+Chaque règle a un **effet** (`action`) :
+
+| `action` | Effet |
+|---|---|
+| `watch` | le torrent apparaît dans *À surveiller* (rien n'est jamais supprimé) ; `level: critical` le met en avant, `notify: true` envoie une alerte |
+| `propose` | (par défaut) le torrent est proposé dans *Nettoyage*, tu confirmes chaque suppression |
+| `auto` | suppression automatique après le délai de grâce (`grace`) |
+
+Le plus sûr : écrire une règle en `watch`, regarder ce qu'elle attrape, puis la passer en `propose`.
 
 ```yaml
 version: 1
@@ -79,6 +91,9 @@ protect:                      # passent avant tout
   - name: Favoris
     when: { tag: keep }
 rules:
+  - name: Ratio très bas
+    action: watch             # seulement dans « À surveiller »
+    when: { ratio: "< 0.1", seed_time: ">= 30d" }
   - name: Dormants Acme
     when:
       tracker: Acme
@@ -93,13 +108,13 @@ rules:
   - name: Disque presque plein
     when: { disk_free: "< 200 GiB" }
     select: { order_by: efficiency_30d, until_free: 350 GiB }
-    auto: true                # suppression automatique…
+    action: auto              # suppression automatique…
     grace: 3d                 # …après 3 jours de correspondance continue
 ```
 
 - **Conditions** : toutes celles d'un `when` doivent être vraies ; `any: [...]`, `all: [...]`, `not: {...}` pour
   combiner. Champs : `tracker`, `category`, `tag`, `name` (`"~ regex"`), `state`, `hnr`, `unregistered`,
-  `duplicate`, `size`, `uploaded`, `upload_24h|7d|30d`, `ratio`, `efficiency_24h|7d|30d|all`, `seed_time`, `age`,
+  `tracker_error`, `complete`, `duplicate`, `size`, `uploaded`, `upload_24h|7d|30d`, `ratio`, `efficiency_24h|7d|30d|all`, `seed_time`, `age`,
   `inactive`, `seeders`, `leechers`, et les conditions globales `disk_free`, `torrent_count`.
 - **Valeurs** : `>=`, `<=`, `>`, `<`, `==`, `!=`, intervalles `1..5 GiB` ; tailles en MiB/GiB/TiB (ou Mo/Go/To),
   durées en h/d/w/mo/y ; une liste vaut « l'un de ».
@@ -107,7 +122,8 @@ rules:
   plusieurs releases), `episode_in_pack` (épisodes contenus dans un pack de qualité égale ou supérieure). `keep`
   choisit la copie gardée : `highest_quality`, `best_ratio`, `best_efficiency`, `most_seeders`, `oldest`,
   `newest`, `largest`, `smallest`. Le cross-seed (mêmes données sur plusieurs torrents) n'est jamais un doublon.
-- **Garde-fous** : une règle ne peut jamais sélectionner un torrent dont le tracker n'a pas de règle H&R, dont le
+- **Garde-fous** : les règles `watch` s'appliquent à tous les torrents, puisqu'elles ne suppriment rien. Une règle
+  `propose` ou `auto` ne peut jamais sélectionner un torrent dont le tracker n'a pas de règle H&R, dont le
   H&R n'est pas rempli, ou qui est protégé. Des données partagées avec un torrent conservé ne sont jamais
   supprimées. Une règle `auto` ne supprime que si `SEEDKIT_ALLOW_DELETE=true`, après un délai de grâce pendant
   lequel le torrent doit correspondre à chaque collecte (une notification part au début du décompte).
@@ -135,8 +151,8 @@ suivent `SEEDKIT_LANG`, puis la locale du système (`seedkit tui --lang en` pour
 
 ## Notifications
 
-Avec `SEEDKIT_NTFY_URL` et/ou `SEEDKIT_DISCORD_WEBHOOK` : alerte dès qu'un torrent passe « à surveiller »
-(une seule fois par problème), et résumé quotidien à `SEEDKIT_SUMMARY_HOUR`.
+Avec `SEEDKIT_NTFY_URL` et/ou `SEEDKIT_DISCORD_WEBHOOK` : alerte dès qu'un torrent entre dans une règle
+`watch` marquée `notify: true` (une seule fois par torrent et par règle), et résumé quotidien à `SEEDKIT_SUMMARY_HOUR`.
 
 ## Développement
 

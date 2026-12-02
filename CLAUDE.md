@@ -26,10 +26,14 @@ uv run seedkit check | serve | collect | tui | backup DIR
 - `trackers.py` : renommer / fusionner / séparer les trackers, règles, export/import YAML, suggestions de fusion.
 - `cleanup.py` : suppression avec la porte de sécurité `eligible()` et la garde cross-seed (données partagées
   jamais supprimées).
-- Moteur de règles de nettoyage : `ruleset.py` (format YAML, validation, messages d'erreur localisés),
-  `engine.py` (évaluation + explications), `duplicates.py` (unités par `content_path`, groupes same_files /
+- Moteur de règles : `ruleset.py` (format YAML, validation, messages d'erreur localisés ; effet `action:
+  watch | propose | auto`), `engine.py` (évaluation + explications ; les règles `watch` vont dans
+  `Evaluation.watch`, sans garde-fous, et n'alimentent jamais les candidats), `duplicates.py` (unités par `content_path`, groupes same_files /
   same_title / episode_in_pack), `releases.py` (analyse des noms de release), `autoclean.py` (règles `auto`,
-  délai de grâce, table `AutoPending`), `rulesfile.py` (fichier `data/cleanup-rules.yaml`, modèles FR/EN).
+  délai de grâce, table `AutoPending`), `rulesfile.py` (fichier `data/cleanup-rules.yaml`, modèles FR/EN, règles
+  `watch` par défaut et migration unique des anciens fichiers), `rulesedit.py` (modifier une règle dans le YAML),
+  `rulesform.py` (formulaire ↔ règle).
+- `watch.py` : page « À surveiller » = résultat des règles `watch` (cache court pour le badge de navigation).
 - `actions.py` : reannounce, recheck, tags (verrou `SEEDKIT_ALLOW_ACTIONS`).
 - `retention.py`, `notify.py` (ntfy/Discord), `smb.py` (orphelins/manquants, lecture seule), `backup.py`.
 - `service.py` : tâches de fond (collecte, alertes, résumé, tags, compactage, scan SMB).
