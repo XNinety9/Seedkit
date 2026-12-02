@@ -104,7 +104,28 @@ def js_strings() -> dict:
         "torrents": tr("{n} torrents"),
         "upload": tr("Upload : {value}"),
         "size_value": tr("Taille : {value}"),
+        "editor": {key: tr(key) for key in EDITOR_STRINGS} | {f"kind:{k}": tr(v) for k, v in EDITOR_KINDS.items()},
     }
+
+
+# Strings of rules-editor.js (French source → current language).
+EDITOR_STRINGS = (
+    "Type", "Valeurs", "Exemple", "Opérateurs", "Insérer", "Conditions", "combinaison", "condition globale",
+    "{n} erreur(s)", "{n} avertissement(s)", "Aucun problème", "ligne {n}", "Structure d'une règle",
+    "Chercher un champ…", "Texte", "États", "Tailles", "Durées", "Nombres", "Globales",
+    "Toutes les conditions doivent être vraies. Tape le début d'un champ ou Ctrl-Espace pour la liste.",
+)  # fmt: skip
+EDITOR_KINDS = {
+    "str": "texte (une valeur ou une liste)",
+    "tags": "tags (une valeur ou une liste)",
+    "text": "texte ou expression régulière",
+    "bool": "oui / non",
+    "duplicate": "type de doublon",
+    "size": "taille",
+    "duration": "durée",
+    "float": "nombre",
+    "int": "nombre entier",
+}
 
 
 def create_app(settings: Settings | None = None, start_jobs: bool = True, client=None) -> FastAPI:

@@ -10,6 +10,7 @@ from seedkit import analytics, cleanup, engine, i18n, rules, rulesdoc, tui, view
 from seedkit.collector import store
 from seedkit.config import Settings
 from seedkit.i18n_en import EN
+from seedkit.web import app as web_app
 from seedkit.web.app import create_app
 from seedkit.web.format import human_size, number
 from tests.conftest import DAY, NOW, torrent
@@ -40,6 +41,7 @@ def used_keys() -> set[str]:
     keys |= {views.OTHERS}
     keys |= {h for h, _ in rulesdoc.FIELD_HELP.values()} | set(rulesdoc.KEY_HELP.values())
     keys |= set(rulesdoc.COMBINATOR_HELP.values())
+    keys |= set(web_app.EDITOR_STRINGS) | set(web_app.EDITOR_KINDS.values())
     keys |= set(tui.SeedkitTUI.WINDOW_LABELS.values()) | set(tui.SeedkitTUI.SORT_KEYS)
     keys |= set(engine.FIELD_LABELS.values()) | set(engine.DUPLICATE_LABELS.values())
     keys |= {cleanup.DETAIL_WITH_DATA, cleanup.DETAIL_TORRENT_ONLY, cleanup.DETAIL_SHARED}
