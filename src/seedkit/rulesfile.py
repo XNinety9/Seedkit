@@ -1,11 +1,11 @@
 """The cleanup rules file: loading, default template, validated saving."""
 
-import re
 import shutil
 import time
 from dataclasses import replace
 from pathlib import Path
 
+import yaml
 from sqlalchemy.orm import Session
 
 from seedkit.config import Settings
@@ -268,18 +268,15 @@ def migrate(settings: Settings, session: Session) -> bool:
     if any(r.watch for r in ruleset.rules):
         _mark_migrated(session)
         return False
+    from seedkit import rulesedit  # rulesedit imports this module
+
     lang = get_lang()
-    names = {r.name for r in default_watch(lang)}
-    for old in names & {r.name for r in ruleset.rules}:
-        new = _new_name(old)
-        text = re.sub(rf"^([ \t]*-[ \t]*name:[ \t]*){re.escape(old)}[ \t]*$", rf"\g<1>{new}", text, flags=re.M)
-    block = WATCH_FR if lang == "fr" else WATCH_EN
-    if re.search(r"^rules:[ \t]*$", text, flags=re.M):
-        text = re.sub(r"^rules:[ \t]*$", "rules:\n" + block.replace("\\", "\\\\"), text, count=1, flags=re.M)
-    elif not re.search(r"^rules:", text, flags=re.M):
-        text = text.rstrip("\n") + "\n\nrules:\n" + block
-    else:
-        return False  # flow-style list: left to the user (the rules page shows the defaults in memory)
+    defaults = yaml.safe_load(WATCH_FR if lang == "fr" else WATCH_EN)
+    names = {d["name"] for d in defaults}
+    for i, rule in enumerate(rulesedit.rules_of(text, "rules")):
+        if rule.get("name") in names:
+            text = rulesedit.upsert(text, "rules", rule | {"name": _new_name(rule["name"])}, i, rule["name"], lang)
+    text = rulesedit.prepend(text, defaults, lang)
     try:
         save(settings, text)
     except RuleSetError:
