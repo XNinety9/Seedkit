@@ -41,6 +41,7 @@ def used_keys() -> set[str]:
     keys |= {views.OTHERS}
     keys |= {h for h, _ in rulesdoc.FIELD_HELP.values()} | set(rulesdoc.KEY_HELP.values())
     keys |= set(rulesdoc.COMBINATOR_HELP.values())
+    keys |= {title for _, title, _, _ in rulesdoc.EXAMPLES} | {h for _, _, h, _ in rulesdoc.EXAMPLES}
     keys |= set(web_app.EDITOR_STRINGS) | set(web_app.EDITOR_KINDS.values())
     keys |= set(tui.SeedkitTUI.WINDOW_LABELS.values()) | set(tui.SeedkitTUI.SORT_KEYS)
     keys |= set(engine.FIELD_LABELS.values()) | set(engine.DUPLICATE_LABELS.values())

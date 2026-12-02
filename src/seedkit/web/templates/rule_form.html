@@ -15,7 +15,7 @@
     <select name="op" data-op aria-label="{{ _('Opérateur') }}">
       {% for op in choices.ops[kind] %}<option value="{{ op }}" {{ "selected" if op == row.op }}>{{ choices.op_labels[op] }}</option>{% endfor %}
     </select>
-    <input type="text" name="value" data-value value="{{ row.value }}" placeholder="{{ choices.hints[kind] }}" aria-label="{{ _('Valeur') }}" {{ "hidden" if kind == "bool" }}>
+    <input type="text" name="value" data-value value="{{ row.value }}" placeholder="{{ choices.hints[kind] }}" aria-label="{{ _('Valeur') }}" {{ "hidden" if kind == "bool" }}{% if row.field == "tracker" %} list="tracker-values"{% endif %}>
     <button type="button" class="btn sm ghost icon-only" data-remove title="{{ _('Retirer la condition') }}">{{ icon("x", "sm") }}</button>
     {% if i is not none %}{{ field_errors("rows[" ~ i ~ "]") }}{% endif %}
   </div>
@@ -69,6 +69,7 @@
         {{ field_errors("rows") }}
       </div>
       <div data-advanced data-editor-root data-scope="condition" {{ "hidden" if f.advanced is none }}>
+        <div class="sk-examples" data-examples></div>
         <textarea name="advanced" class="code-editor" style="min-height:160px" spellcheck="false" data-editor="condition"
                   aria-label="{{ _('Condition en YAML') }}">{{ f.advanced or "" }}</textarea>
         <div class="sk-diagnostics" data-diagnostics aria-live="polite"></div>
@@ -115,6 +116,7 @@
          hx-trigger="load, input changed delay:500ms from:#rule-form, change from:#rule-form, rows-changed from:#rule-form"></div>
   </aside>
 </form>
+<datalist id="tracker-values">{% for name in trackers %}<option value="{{ name }}">{% endfor %}</datalist>
 <template id="row-template">{{ condition_row({"field": "ratio", "op": "<", "value": ""}, none) }}</template>
 <script>
 (() => {
@@ -128,6 +130,8 @@
     op.innerHTML = "";
     for (const o of ops[kind]) op.add(new Option(labels[o], o, false, o === current));
     value.hidden = kind === "bool";
+    if (row.querySelector("[data-field]").value === "tracker") value.setAttribute("list", "tracker-values");
+    else value.removeAttribute("list");
     value.placeholder = hints[kind] || "";
   };
   const syncKeep = () => {

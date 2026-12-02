@@ -21,6 +21,7 @@
       </div>
     </div>
     <div class="editor-body">
+      <div class="sk-examples" data-examples></div>
       <textarea name="text" id="rules-text" class="code-editor" spellcheck="false" autocomplete="off" data-editor="file"
                 aria-label="cleanup-rules.yaml"
                 hx-post="/rules/yaml/check" hx-trigger="input changed delay:500ms, load" hx-target="#rules-check">{{ text }}</textarea>

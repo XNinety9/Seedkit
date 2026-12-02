@@ -37,3 +37,34 @@ def test_schema_endpoint_in_english(settings):
     data = TestClient(app).get("/rules/schema.json").json()
     assert data["fields"]["ratio"]["label"] == "ratio"
     assert "upload" in data["fields"]["ratio"]["help"].lower() and "é" not in data["fields"]["ratio"]["help"]
+
+
+def test_examples_are_valid_in_both_editors():
+    from seedkit import ruleslint
+
+    for lang in ("fr", "en"):
+        from seedkit import i18n
+
+        with i18n.using(lang):
+            examples = rulesdoc.schema()["examples"]
+        assert {e["group"] for e in examples} == {"simple", "advanced"}
+        assert len(examples) >= 6
+        for e in examples:
+            assert e["title"] and e["help"]
+            assert ruleslint.lint("rules:\n" + e["rule"]) == [], e["title"]
+            assert ruleslint.lint(e["when"], "condition") == [], e["title"]
+
+
+def test_tracker_suggestions_come_from_the_database(settings):
+    from seedkit.collector import store
+    from tests.conftest import NOW, torrent
+
+    app = create_app(settings, start_jobs=False, client=FakeClient())
+    with app.state.sessions() as session:
+        store(session, [torrent("a" * 40, tracker="acme.org"), torrent("b" * 40, tracker="tk.example.net")], now=NOW)
+        from seedkit import trackers
+
+        trackers.rename(session, "acme.org", "Acme")
+    data = TestClient(app).get("/rules/schema.json").json()
+    assert data["fields"]["tracker"]["suggestions"] == ["Acme", "tk.example.net"]
+    assert "suggestions" not in data["fields"]["ratio"] or data["fields"]["ratio"]["suggestions"] is None

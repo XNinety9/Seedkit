@@ -303,3 +303,11 @@ def test_rule_form_has_condition_editor(settings):
         page = client.get("/rules/new").text
     for marker in ('data-editor="condition"', "data-help-panel", "data-diagnostics", "SeedkitEditor"):
         assert marker in page, marker
+
+
+def test_examples_and_tracker_values_on_editor_pages(settings):
+    with make_client(settings) as client:
+        assert "data-examples" in client.get("/rules/yaml").text
+        page = client.get("/rules/new").text
+    assert "data-examples" in page
+    assert '<datalist id="tracker-values"><option value="acme.org"><option value="tk.acme.net"></datalist>' in page

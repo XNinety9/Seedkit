@@ -115,6 +115,91 @@ function whereFrom(keys) {
   return "top";
 }
 
+// Examples and values ----------------------------------------------------------------------------------------
+
+const PLAIN = /^[A-Za-z_][\w .\/-]*$/;
+const RESERVED = /^(true|false|yes|no|on|off|y|n|null|~)$/i;
+
+function yamlScalar(value) {
+  // A value as YAML: plain when that is unambiguous, double-quoted otherwise.
+  const v = String(value);
+  return PLAIN.test(v) && !RESERVED.test(v) && v.trim() === v ? v : JSON.stringify(v);
+}
+
+function uniqueName(text, name) {
+  const taken = new Set([...text.matchAll(/^\s*(?:-\s+)?name:\s*(.+?)\s*$/gm)].map((m) => m[1].replace(/^["']|["']$/g, "")));
+  if (!taken.has(name)) return name;
+  let n = 2;
+  while (taken.has(`${name} ${n}`)) n++;
+  return `${name} ${n}`;
+}
+
+function insertExample(text, ruleYaml) {
+  // Add a rule (a YAML list item written at column 0) at the end of the `rules:` list, keeping the file's
+  // indentation. Returns the new text and the range of the inserted rule.
+  const first = /^- name: (.*)$/m.exec(ruleYaml);
+  const name = first[1].replace(/^["']|["']$/g, "");
+  const unique = uniqueName(text, name);
+  const rule = unique === name ? ruleYaml : ruleYaml.replace(/^- name: .*$/m, `- name: ${yamlScalar(unique)}`);
+  const indentBy = (block, n) => block.replace(/\n$/, "").split("\n").map((l) => (l ? " ".repeat(n) + l : l)).join("\n");
+  const lines = text.split("\n");
+  const at = lines.findIndex((l) => /^rules:\s*(\[\s*\])?\s*(#.*)?$/.test(l));
+  let before, block, after;
+  if (at < 0) {
+    before = text && !text.endsWith("\n") ? text + "\n" : text;
+    before += "rules:\n";
+    block = indentBy(rule, 2);
+    after = "\n";
+  } else if (/\[\s*\]/.test(lines[at])) {
+    before = lines.slice(0, at).concat(["rules:"]).join("\n") + "\n";
+    block = indentBy(rule, 2);
+    after = "\n" + lines.slice(at + 1).join("\n");
+  } else {
+    let end = at; // last line belonging to the rules block
+    let indent = null;
+    for (let i = at + 1; i < lines.length; i++) {
+      const l = lines[i];
+      if (!l.trim() || l.trimStart().startsWith("#")) continue;
+      if (!/^[\s-]/.test(l)) break;
+      if (indent === null) indent = /^(\s*)-/.exec(l)?.[1].length ?? 2;
+      end = i;
+    }
+    before = lines.slice(0, end + 1).join("\n") + "\n";
+    block = indentBy(rule, indent ?? 2);
+    const rest = lines.slice(end + 1).join("\n");
+    after = "\n" + rest;
+  }
+  const out = (before + block + after).replace(/\n+$/, "\n");
+  return { text: out, from: before.length, to: before.length + block.length };
+}
+
+function renderExamples(container, schema, view, scope) {
+  container.innerHTML = "";
+  for (const group of ["simple", "advanced"]) {
+    const items = schema.examples.filter((e) => e.group === group);
+    if (!items.length) continue;
+    const row = el("div", "sk-examples-row");
+    row.append(el("span", "sk-examples-label", t(group === "simple" ? "Exemples simples" : "Exemples avancés")));
+    for (const e of items) {
+      const b = el("button", "btn sm ghost sk-example", e.title);
+      b.type = "button";
+      b.title = e.help;
+      b.addEventListener("click", () => {
+        const doc = view.state.doc.toString();
+        if (scope === "condition") {
+          view.dispatch({ changes: { from: 0, to: doc.length, insert: e.when }, selection: { anchor: 0, head: e.when.length } });
+        } else {
+          const r = insertExample(doc, e.rule);
+          view.dispatch({ changes: { from: 0, to: doc.length, insert: r.text }, selection: { anchor: r.from, head: r.to }, scrollIntoView: true });
+        }
+        view.focus();
+      });
+      row.append(b);
+    }
+    container.append(row);
+  }
+}
+
 // Completion -------------------------------------------------------------------------------------------------
 
 function infoNode(title, lines) {
@@ -235,7 +320,8 @@ function completions(scope) {
     } else {
       const f = ctx.where === "when" ? schema.fields[ctx.key] : null;
       const rk = schema.rule_keys[ctx.key];
-      if (f && f.values) options = f.values.map((v) => ({ label: v, type: "enum" }));
+      if (f && f.suggestions && f.suggestions.length) options = f.suggestions.map((v) => ({ label: yamlScalar(v), type: "enum" }));
+      else if (f && f.values) options = f.values.map((v) => ({ label: v, type: "enum" }));
       else if (f && ["size", "duration", "float", "int"].includes(f.kind)) options = numericValues(f).map((v) => ({ label: v, type: "text" }));
       else if (rk && rk.values) options = rk.values.map((v) => ({ label: v, type: "enum", info: rk.help }));
       else if (["enabled", "notify", "delete_files"].includes(ctx.key)) options = ["true", "false"].map((v) => ({ label: v, type: "enum" }));
@@ -461,6 +547,7 @@ function attach(textarea) {
   const list = root.querySelector("[data-diagnostics]");
   const card = panel && (panel.querySelector("[data-help-card]") || panel);
   const fields = panel && panel.querySelector("[data-help-fields]");
+  const examples = root.querySelector("[data-examples]");
   let mirrorTimer, helpTimer, view;
 
   const mirror = () => {
@@ -508,13 +595,14 @@ function attach(textarea) {
   textarea.form?.addEventListener("submit", () => { textarea.value = view.state.doc.toString(); });
   root.classList.add("has-editor");
   if (fields) loadSchema().then((schema) => renderFieldList(fields, schema, view, scope));
+  if (examples) loadSchema().then((schema) => renderExamples(examples, schema, view, scope));
   help();
   forceLinting(view);
   views.push({ view, textarea });
   return view;
 }
 
-export { cursorContext, flowState }; // exported for the Node check script
+export { cursorContext, flowState, insertExample, yamlScalar }; // exported for the Node check script
 
 if (BROWSER) window.SeedkitEditor = {
   attach,

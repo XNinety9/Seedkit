@@ -112,7 +112,8 @@ def js_strings() -> dict:
 EDITOR_STRINGS = (
     "Type", "Valeurs", "Exemple", "Opérateurs", "Insérer", "Conditions", "combinaison", "condition globale",
     "{n} erreur(s)", "{n} avertissement(s)", "Aucun problème", "ligne {n}", "Structure d'une règle",
-    "Chercher un champ…", "Texte", "États", "Tailles", "Durées", "Nombres", "Globales",
+    "Chercher un champ…", "Exemples simples", "Exemples avancés",
+    "Texte", "États", "Tailles", "Durées", "Nombres", "Globales",
     "Toutes les conditions doivent être vraies. Tape le début d'un champ ou Ctrl-Espace pour la liste.",
 )  # fmt: skip
 EDITOR_KINDS = {
@@ -454,8 +455,15 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
         )
 
     @app.get("/rules/schema.json")
-    def rules_schema():
-        return JSONResponse(rulesdoc.schema())
+    def rules_schema(request: Request):
+        with db(request) as session:
+            names = known_trackers(session)
+        return JSONResponse(rulesdoc.schema(names))
+
+    def known_trackers(session: Session) -> list[str]:
+        """Display names of the trackers of active torrents (aliases first), for value suggestions."""
+        catalog = analytics.Catalog.load(session)
+        return sorted({catalog.name(t.tracker) for t in analytics.active_torrents(session) if t.tracker}, key=str.lower)
 
     @app.get("/rules/yaml", response_class=HTMLResponse)
     def rules_editor(request: Request):
@@ -501,6 +509,8 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
     MANAGED_KEYS = {"name", "action", "auto", "level", "notify", "when", "keep", "select", "delete_files", "grace"}
 
     def form_page(request: Request, section: str, index: int | None, f: dict, errors, expected: str = ""):
+        with db(request) as session:
+            trackers_known = known_trackers(session)
         by_key: dict[str, list[str]] = {}
         for where, message in errors:
             by_key.setdefault(where, []).append(message)
@@ -515,6 +525,7 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
             errors=errors,
             by_key=by_key,
             choices=rulesform_choices(),
+            trackers=trackers_known,
         )
 
     def rulesform_choices() -> dict:

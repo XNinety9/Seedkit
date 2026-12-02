@@ -1,5 +1,5 @@
 import { EditorState } from "@codemirror/state";
-const { cursorContext } = await import(new URL("../../src/seedkit/web/static/rules-editor.js", import.meta.url));
+const { cursorContext, insertExample, yamlScalar } = await import(new URL("../../src/seedkit/web/static/rules-editor.js", import.meta.url));
 let fails = 0;
 function check(name, text, scope, expect) {
   const pos = text.indexOf("|"); const doc = text.replace("|", "");
@@ -26,4 +26,26 @@ check("condition any item", "any:\n  - rat|", "condition", { where: "when", isVa
 check("protect when", "protect:\n  - name: K\n    when:\n      ta|", "file", { where: "when", isValue: false, key: "", partial: "ta" });
 check("quoted value keeps its quote", "rules:\n  - name: A\n    when:\n      size: \"<|", "file", { where: "when", isValue: true, key: "size", partial: "<", quote: 1 });
 check("second rule key", "rules:\n  - name: A\n    when: { ratio: '< 1' }\n  - name: B\n    no|", "file", { where: "rule", isValue: false, key: "", partial: "no" });
+function same(name, got, expect) {
+  const ok = JSON.stringify(got) === JSON.stringify(expect);
+  if (!ok) fails++;
+  console.log(ok ? "ok  " : "FAIL", name, ok ? "" : JSON.stringify(got) + " != " + JSON.stringify(expect));
+}
+const RULE = "- name: Low\n  action: watch\n  when:\n    ratio: \"< 0.1\"\n";
+const ins = (text) => { const r = insertExample(text, RULE); return r.text; };
+same("insert after template-style rules (indent 2)",
+  ins("version: 1\nrules:\n  - name: A\n    when: { ratio: '< 1' }\n"),
+  "version: 1\nrules:\n  - name: A\n    when: { ratio: '< 1' }\n  - name: Low\n    action: watch\n    when:\n      ratio: \"< 0.1\"\n");
+same("insert after rewritten rules (indent 0) before protect",
+  ins("rules:\n- name: A\n  when:\n    tag: x\nprotect:\n- name: K\n  when:\n    tag: keep\n"),
+  "rules:\n- name: A\n  when:\n    tag: x\n- name: Low\n  action: watch\n  when:\n    ratio: \"< 0.1\"\nprotect:\n- name: K\n  when:\n    tag: keep\n");
+same("empty list", ins("version: 1\nrules: []\n"), "version: 1\nrules:\n  - name: Low\n    action: watch\n    when:\n      ratio: \"< 0.1\"\n");
+same("no rules key", ins("version: 1\n"), "version: 1\nrules:\n  - name: Low\n    action: watch\n    when:\n      ratio: \"< 0.1\"\n");
+same("empty file", ins(""), "rules:\n  - name: Low\n    action: watch\n    when:\n      ratio: \"< 0.1\"\n");
+same("taken name gets a number", ins("rules:\n  - name: Low\n    when: { tag: a }\n").includes("  - name: Low 2\n"), true);
+const r = insertExample("rules:\n  - name: A\n    when: { tag: a }\n", RULE);
+same("selection covers the inserted rule", r.text.slice(r.from, r.to).startsWith("  - name: Low"), true);
+same("scalar plain", yamlScalar("Acme"), "Acme");
+same("scalar with colon is quoted", yamlScalar("Acme: HD"), '"Acme: HD"');
+same("scalar that looks like a bool is quoted", yamlScalar("yes"), '"yes"');
 process.exit(fails ? 1 : 0);

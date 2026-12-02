@@ -1,5 +1,7 @@
 """Documentation of every rule field and key, for the editor's completion and help panel (/rules/schema.json)."""
 
+import yaml
+
 from seedkit import rulesform
 from seedkit.engine import FIELD_LABELS
 from seedkit.i18n import t as tr
@@ -86,6 +88,51 @@ KEY_ACTIONS = {
 KEY_VALUES = {"action": list(ACTIONS), "level": list(LEVELS), "keep": list(KEEP_STRATEGIES)}
 
 
+# (group, title, help, rule): the title is also the rule's name; everything is in French and translated by tr().
+EXAMPLES = [
+    ("simple", "Ratio très bas", "Surveiller les torrents qui seedent depuis un mois sans presque rien uploader.",
+     {"action": "watch", "when": {"ratio": "< 0.1", "seed_time": ">= 30d"}}),
+    ("simple", "Dormants", "Proposer les torrents anciens qui n'uploadent presque plus.",
+     {"when": {"seed_time": ">= 60d", "upload_30d": "< 100 MiB"}}),
+    ("simple", "Retirés du tracker", "Proposer les torrents que le tracker ne connaît plus.",
+     {"when": {"unregistered": True}}),
+    ("advanced", "Gros et inutiles",
+     "Gros torrents peu efficaces, très partagés ou anciens, sauf ceux tagués keep : combine any et not.",
+     {"when": {"size": "> 20 GiB", "efficiency_30d": "< 0.01",
+               "any": [{"seeders": ">= 10"}, {"age": "> 180d"}], "not": {"tag": "keep"}}}),
+    ("advanced", "Doublons, meilleure qualité",
+     "Le même titre en plusieurs versions : proposer les moins bonnes, garder la meilleure qualité.",
+     {"when": {"duplicate": "same_title"}, "keep": "highest_quality"}),
+    ("advanced", "Disque presque plein",
+     "Sous 50 GiB libres, supprimer automatiquement les moins efficaces jusqu'à 150 GiB libres, après 2 jours.",
+     {"action": "auto", "grace": "2d", "when": {"disk_free": "< 50 GiB"},
+      "select": {"order_by": "efficiency_30d", "until_free": "150 GiB"}}),
+    ("advanced", "H&R en danger chez Acme", "Alerte critique quand un torrent d'Acme risque un Hit & Run.",
+     {"action": "watch", "level": "critical", "notify": True, "when": {"tracker": "Acme", "hnr": "at_risk"}}),
+]  # fmt: skip
+
+
+def _dump(data) -> str:
+    return yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100)
+
+
+def examples() -> list[dict]:
+    """Examples for the editor: `rule` is a YAML list item for the file, `when` the condition alone."""
+    result = []
+    for group, title, help_text, rule in EXAMPLES:
+        name = tr(title)
+        result.append(
+            {
+                "group": group,
+                "title": name,
+                "help": tr(help_text),
+                "rule": _dump([{"name": name, **rule}]),
+                "when": _dump(rule["when"]),
+            }
+        )
+    return result
+
+
 def _values(name: str, kind: str) -> list[str] | None:
     if name == "hnr":
         return list(HNR_VALUES)
@@ -96,7 +143,8 @@ def _values(name: str, kind: str) -> list[str] | None:
     return None
 
 
-def schema() -> dict:
+def schema(trackers: list[str] | None = None) -> dict:
+    """The editor's schema; `trackers` are the known tracker names, offered as values of the `tracker` field."""
     return {
         "fields": {
             name: {
@@ -107,6 +155,7 @@ def schema() -> dict:
                 "operators": list(rulesform.operators(kind)),
                 "values": _values(name, kind),
                 "global": name in GLOBAL_FIELDS,
+                "suggestions": trackers if name == "tracker" else None,
             }
             for name, kind in FIELDS.items()
         },
@@ -118,4 +167,5 @@ def schema() -> dict:
         "protect_keys": list(PROTECT_KEYS),
         "select_keys": {k: tr(KEY_HELP[k]) for k in SELECT_KEYS},
         "top_keys": {k: tr(KEY_HELP[k]) for k in TOP_KEYS},
+        "examples": examples(),
     }
