@@ -266,3 +266,11 @@ def test_preview_shows_matches(settings):
         assert "Torrent aaaa" in r and "Torrent bbbb" in r
         r = client.post("/rules/preview", data=data | {"value": ["oops"]}).text
         assert "Torrent aaaa" not in r
+
+
+def test_delete_confirmation_is_valid_javascript(settings):
+    settings.seedkit_cleanup_rules.write_text(RULES_FILE.replace("name: Gone", "name: A&B"))
+    with make_client(settings) as client:
+        page = client.get("/rules").text
+    assert "onsubmit='return confirm(" in page and 'onsubmit="return confirm(' not in page
+    assert "A\\u0026B" in page and "&amp;amp;" not in page

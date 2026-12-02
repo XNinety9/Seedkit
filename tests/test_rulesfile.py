@@ -108,3 +108,25 @@ def test_migrate_marks_files_that_already_watch(settings, session):
     settings.seedkit_cleanup_rules.write_text(rulesfile.template("fr"))
     assert rulesfile.migrate(settings, session) is False
     assert session.get(KeyValue, rulesfile.MIGRATED_KEY) is not None
+
+
+def test_migrate_survives_unwritable_file(settings, session, monkeypatch):
+    settings.seedkit_cleanup_rules.write_text(LEGACY)
+
+    def refuse(*_):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(rulesfile, "save", refuse)
+    assert rulesfile.migrate(settings, session) is False
+    ruleset, _ = rulesfile.effective(settings, session)
+    assert sum(r.watch for r in ruleset.rules) == 6  # defaults still apply in memory
+
+
+def test_migrate_keeps_a_one_off_copy_of_the_original(settings, session):
+    path = settings.seedkit_cleanup_rules
+    path.write_text(LEGACY)
+    rulesfile.migrate(settings, session)
+    copy = path.with_suffix(".yaml.pre-watch")
+    assert copy.read_text() == LEGACY
+    rulesfile.save(settings, path.read_text())  # a later save rotates .bak but never touches the copy
+    assert copy.read_text() == LEGACY

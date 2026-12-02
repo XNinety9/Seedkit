@@ -1,5 +1,6 @@
 """The cleanup rules file: loading, default template, validated saving."""
 
+import logging
 import shutil
 import time
 from dataclasses import replace
@@ -189,6 +190,7 @@ RENAMED = {
     "Removed from the tracker": "Removed from the tracker (delete)",
 }
 MIGRATED_KEY = "rules.watch_migrated"
+log = logging.getLogger(__name__)
 
 
 def template(lang: str) -> str:
@@ -278,8 +280,13 @@ def migrate(settings: Settings, session: Session) -> bool:
             text = rulesedit.upsert(text, "rules", rule | {"name": _new_name(rule["name"])}, i, rule["name"], lang)
     text = rulesedit.prepend(text, defaults, lang)
     try:
+        original = path(settings)
+        keep = original.with_suffix(original.suffix + ".pre-watch")
+        if not keep.exists():  # the file as written by hand, kept for good (.bak only keeps the last version)
+            shutil.copyfile(original, keep)
         save(settings, text)
-    except RuleSetError:
+    except (RuleSetError, OSError) as exc:
+        log.warning("Could not add the default watch rules to %s: %s", path(settings), exc)
         return False
     _mark_migrated(session)
     return True

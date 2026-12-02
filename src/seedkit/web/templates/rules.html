@@ -18,7 +18,7 @@
         <button class="btn sm ghost icon-only" title="{{ _('Descendre') }}" {{ "disabled" if last }}>{{ icon("chevron-down", "sm") }}</button></form>
     {% endif %}
     <a class="btn sm" href="/rules/{{ section }}/{{ index }}">{{ icon("pencil", "sm") }} {{ _("Modifier") }}</a>
-    <form method="post" action="/rules/{{ section }}/{{ index }}/delete" onsubmit="return confirm({{ _('Supprimer la règle « {name} » ?', name=rule.name) | tojson }})">
+    <form method="post" action="/rules/{{ section }}/{{ index }}/delete" onsubmit='return confirm({{ tr("Supprimer la règle « {name} » ?", name=rule.name) | tojson }})'>
       <input type="hidden" name="name" value="{{ rule.name }}">
       <button class="btn sm ghost icon-only" title="{{ _('Supprimer') }}">{{ icon("trash", "sm") }}</button></form>
   </div>

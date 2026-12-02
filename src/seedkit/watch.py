@@ -76,13 +76,13 @@ def evaluate(session: Session, settings: Settings, now: int | None = None, fresh
     Without `now`, the result is cached for a few minutes (keyed on the rules file and the last collection) so the
     navigation badge stays cheap; `fresh=True` recomputes it (the watch page itself).
     """
+    global _cache
     key = _cache_key(session, settings) if now is None else None
-    if key is not None and not fresh and key in _cache:
-        return _cache[key]
+    if key is not None and not fresh and (cached := _cache.get(key)) is not None:
+        return cached
     view = _evaluate(session, settings, now or int(time.time()))
     if key is not None:
-        _cache.clear()
-        _cache[key] = view
+        _cache = {key: view}  # replaced in one step: concurrent requests never see a half-cleared cache
     return view
 
 

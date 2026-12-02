@@ -152,7 +152,7 @@ def from_form(form: Mapping[str, Any], section: str) -> tuple[dict, list[tuple[s
     rule["when"] = when
 
     if section == "rules":
-        if _text(form, "keep") and "duplicate" in when:
+        if _text(form, "keep") and _has_duplicate(when):
             rule["keep"] = _text(form, "keep")
         if action in ("propose", "auto"):
             select = {}
@@ -172,6 +172,15 @@ def from_form(form: Mapping[str, Any], section: str) -> tuple[dict, list[tuple[s
     if not errors:
         errors = _validate(rule, section, rows)
     return rule, errors
+
+
+def _has_duplicate(when) -> bool:
+    """A `duplicate` condition anywhere in the condition tree (keep applies to nested ones too)."""
+    if isinstance(when, dict):
+        return "duplicate" in when or any(_has_duplicate(v) for v in when.values())
+    if isinstance(when, list):
+        return any(_has_duplicate(v) for v in when)
+    return False
 
 
 def _validate(rule: dict, section: str, rows: list[Row]) -> list[tuple[str, str]]:

@@ -97,3 +97,9 @@ def test_protect_section_keeps_only_name_and_when():
     f = {"name": "Fav", "action": "auto", "notify": True, "rows": [Row("tag", "in", "fav")]}
     out, errors = rulesform.from_form(form(f), "protect")
     assert errors == [] and out == {"name": "Fav", "when": {"tag": "fav"}}
+
+
+def test_keep_survives_nested_duplicate():
+    rule = {"name": "Dup", "keep": "newest", "when": {"any": [{"duplicate": "same_files"}, {"ratio": "< 1"}]}}
+    out, errors = rulesform.from_form(form(rulesform.to_form(rule)), "rules")
+    assert errors == [] and out["keep"] == "newest"

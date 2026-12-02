@@ -91,3 +91,19 @@ def test_api_watch_shape(rules):
     groups = TestClient(app).get("/api/watch").json()
     assert [(g["reason"], g["critical"], g["rule"]) for g in groups] == [("Gone", True, 1), ("Low ratio", False, 0)]
     assert {i["hash"] for i in groups[1]["items"]} == {"a" * 40, "b" * 40}
+
+
+def test_cache_cleared_between_check_and_read(rules, session, monkeypatch):
+    class Vanishing(dict):  # another request cleared the cache between `in` and `[]`
+        def __contains__(self, key):
+            return True
+
+        def __getitem__(self, key):
+            raise KeyError(key)
+
+        def get(self, key, default=None):
+            return default
+
+    monkeypatch.setattr(watch, "_cache", Vanishing())
+    library(session)
+    assert watch.evaluate(session, rules).count == 2
