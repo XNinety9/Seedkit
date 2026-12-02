@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon %}
+{% set is_new = index is none %}
+{% set protect = section == "protect" %}
+{% block title %}{{ (_("Nouvelle protection") if protect else _("Nouvelle règle")) if is_new else f.name }}{% endblock %}
+{% macro field_errors(key) -%}
+  {%- for message in by_key.get(key, []) %}<div class="form-error">{{ message }}</div>{% endfor -%}
+{%- endmacro %}
+{% macro condition_row(row, i) %}
+  {% set kind = (choices.fields | selectattr(0, "equalto", row.field) | map(attribute=2) | first) or "float" %}
+  <div class="cond-row" data-row>
+    <select name="field" data-field aria-label="{{ _('Champ') }}">
+      {% for name, label, k in choices.fields %}<option value="{{ name }}" data-kind="{{ k }}" {{ "selected" if name == row.field }}>{{ label }}</option>{% endfor %}
+    </select>
+    <select name="op" data-op aria-label="{{ _('Opérateur') }}">
+      {% for op in choices.ops[kind] %}<option value="{{ op }}" {{ "selected" if op == row.op }}>{{ choices.op_labels[op] }}</option>{% endfor %}
+    </select>
+    <input type="text" name="value" data-value value="{{ row.value }}" placeholder="{{ choices.hints[kind] }}" aria-label="{{ _('Valeur') }}" {{ "hidden" if kind == "bool" }}>
+    <button type="button" class="btn sm ghost icon-only" data-remove title="{{ _('Retirer la condition') }}">{{ icon("x", "sm") }}</button>
+    {% if i is not none %}{{ field_errors("rows[" ~ i ~ "]") }}{% endif %}
+  </div>
+{% endmacro %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow"><a href="/rules">{{ _("Règles") }}</a> · {{ _("Protection") if protect else _("Règle") }}</div>
+    <h1>{{ (_("Nouvelle protection") if protect else _("Nouvelle règle")) if is_new else f.name }}</h1>
+    <p>{{ _("L'aperçu se met à jour pendant que tu modifies la règle. Rien n'est appliqué avant l'enregistrement.") }}</p>
+  </div>
+</header>
+<form method="post" action="{{ '/rules/new' if is_new else '/rules/' ~ section ~ '/' ~ index }}" id="rule-form" class="editor-layout">
+  <input type="hidden" name="section" value="{{ section }}">
+  <input type="hidden" name="expected" value="{{ expected }}">
+  <input type="hidden" name="mode" value="{{ 'advanced' if f.advanced is not none else 'rows' }}" data-mode>
+  <div class="stack">
+    {% if errors %}
+      <div class="card issue critical"><div class="ic">{{ icon("x-circle") }}</div>
+        <div>{{ _("{n} erreur(s) : la règle n'a pas été enregistrée.", n=errors | length) }}{{ field_errors("") }}</div></div>
+    {% endif %}
+    <section class="card stack">
+      <label class="field">{{ _("Nom") }}<input type="text" name="name" value="{{ f.name }}" required>{{ field_errors("name") }}</label>
+      {% if not protect %}
+        <fieldset class="effects">
+          <legend>{{ _("Effet") }}</legend>
+          {% for value, label, hint in [
+            ("watch", _("Surveiller"), _("Le torrent apparaît dans « À surveiller ». Rien n'est jamais supprimé.")),
+            ("propose", _("Proposer"), _("Le torrent est proposé dans l'écran Nettoyage ; tu confirmes chaque suppression.")),
+            ("auto", _("Auto"), _("Suppression automatique après le délai de grâce, seulement si SEEDKIT_ALLOW_DELETE=true. Les garde-fous s'appliquent toujours.")),
+          ] %}
+            <label class="effect-choice"><input type="radio" name="action" value="{{ value }}" {{ "checked" if f.action == value }} data-action>
+              <span><b>{{ label }}</b><span class="hint">{{ hint }}</span></span></label>
+          {% endfor %}
+          {{ field_errors("action") }}
+        </fieldset>
+      {% endif %}
+    </section>
+
+    <section class="card stack">
+      <div class="card-head" style="margin:0"><div><h2>{{ _("Conditions") }}</h2><div class="sub">{{ _("Toutes les conditions doivent être vraies.") }}</div></div></div>
+      <div data-rows {{ "hidden" if f.advanced is not none }}>
+        <div class="stack" style="gap:8px" data-row-list>
+          {% for row in f.rows %}{{ condition_row(row, loop.index0) }}{% endfor %}
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button type="button" class="btn sm" data-add>{{ icon("check", "sm") }} {{ _("+ Condition") }}</button>
+          <button type="button" class="btn sm ghost" data-to-yaml>{{ icon("scroll", "sm") }} {{ _("Écrire la condition en YAML") }}</button>
+        </div>
+        {{ field_errors("rows") }}
+      </div>
+      <div data-advanced {{ "hidden" if f.advanced is none }}>
+        <textarea name="advanced" class="code-editor" style="min-height:160px" spellcheck="false">{{ f.advanced or "" }}</textarea>
+        <p class="muted" style="font-size:12.5px">{{ _("Combine avec any: [...], all: [...], not: {...}.") }}</p>
+        {% if f.advanced is none %}<button type="button" class="btn sm ghost" data-to-rows>{{ _("Revenir aux lignes") }}</button>{% endif %}
+        {{ field_errors("advanced") }}
+      </div>
+    </section>
+
+    {% if not protect %}
+      <section class="card stack" data-only="watch">
+        <h2>{{ _("Options de surveillance") }}</h2>
+        <label class="field">{{ _("Niveau") }}
+          <select name="level"><option value="warning" {{ "selected" if f.level != "critical" }}>{{ _("avertissement") }}</option><option value="critical" {{ "selected" if f.level == "critical" }}>{{ _("critique") }}</option></select>{{ field_errors("level") }}</label>
+        <label class="row" style="gap:8px"><input type="checkbox" name="notify" {{ "checked" if f.notify }}> {{ _("Me prévenir (ntfy / Discord) quand un torrent entre dans cette règle") }}</label>
+      </section>
+      <section class="card stack" data-only="propose auto">
+        <h2>{{ _("Options de nettoyage") }}</h2>
+        <div class="grid cols-3">
+          <label class="field">{{ _("Trier par") }}<select name="select_order_by"><option value="">—</option>{% for name in choices.order_by %}<option value="{{ name }}" {{ "selected" if f.select_order_by == name }}>{{ name }}</option>{% endfor %}</select>{{ field_errors("select.order_by") }}</label>
+          <label class="field">{{ _("Jusqu'à libérer") }}<input type="text" name="select_until_free" value="{{ f.select_until_free }}" placeholder="200 GiB">{{ field_errors("select.until_free") }}</label>
+          <label class="field">{{ _("Au plus") }}<input type="text" name="select_limit" value="{{ f.select_limit }}" placeholder="10">{{ field_errors("select.limit") }}</label>
+        </div>
+        <label class="field">{{ _("Fichiers") }}
+          <select name="delete_files"><option value="true" {{ "selected" if f.delete_files != "false" }}>{{ _("supprimer aussi les fichiers") }}</option><option value="false" {{ "selected" if f.delete_files == "false" }}>{{ _("retirer le torrent seulement") }}</option></select></label>
+        <label class="field" data-only="auto">{{ _("Délai de grâce") }}<input type="text" name="grace" value="{{ f.grace }}" placeholder="3d">{{ field_errors("grace") }}</label>
+      </section>
+      <section class="card stack" data-keep {{ "hidden" if not (f.rows | selectattr("field", "equalto", "duplicate") | list) and "duplicate" not in (f.advanced or "") }}>
+        <label class="field">{{ _("Pour les doublons, garder") }}<select name="keep"><option value="">{{ _("par défaut") }}</option>{% for k in choices.keep %}<option value="{{ k }}" {{ "selected" if f.keep == k }}>{{ k }}</option>{% endfor %}</select>{{ field_errors("keep") }}</label>
+      </section>
+    {% endif %}
+
+    <div class="row">
+      <button class="btn primary">{{ icon("check", "sm") }} {{ _("Enregistrer") }}</button>
+      <a class="btn ghost" href="/rules">{{ _("Annuler") }}</a>
+    </div>
+  </div>
+  <aside>
+    <div id="rule-preview" hx-post="/rules/preview" hx-include="#rule-form"
+         hx-trigger="load, input changed delay:500ms from:#rule-form, change from:#rule-form, rows-changed from:#rule-form"></div>
+  </aside>
+</form>
+<template id="row-template">{{ condition_row({"field": "ratio", "op": "<", "value": ""}, none) }}</template>
+<script>
+(() => {
+  const form = document.getElementById("rule-form");
+  const ops = {{ choices.ops | tojson }}, labels = {{ choices.op_labels | tojson }}, hints = {{ choices.hints | tojson }};
+  const changed = () => form.dispatchEvent(new Event("rows-changed"));
+  const syncRow = (row) => {
+    const kind = row.querySelector("[data-field]").selectedOptions[0].dataset.kind;
+    const op = row.querySelector("[data-op]"), value = row.querySelector("[data-value]");
+    const current = op.value;
+    op.innerHTML = "";
+    for (const o of ops[kind]) op.add(new Option(labels[o], o, false, o === current));
+    value.hidden = kind === "bool";
+    value.placeholder = hints[kind] || "";
+  };
+  const syncKeep = () => {
+    const keep = form.querySelector("[data-keep]");
+    if (!keep) return;
+    const rows = [...form.querySelectorAll("[data-field]")].some((s) => s.value === "duplicate");
+    const yaml = form.querySelector("[data-mode]").value === "advanced" && form.querySelector("[name=advanced]").value.includes("duplicate");
+    keep.hidden = !(rows || yaml);
+  };
+  const syncAction = () => {
+    const checked = form.querySelector("[data-action]:checked");
+    const action = checked ? checked.value : "propose";
+    for (const el of form.querySelectorAll("[data-only]")) el.hidden = !el.dataset.only.split(" ").includes(action);
+  };
+  form.addEventListener("change", (e) => {
+    if (e.target.matches("[data-field]")) { syncRow(e.target.closest("[data-row]")); syncKeep(); }
+    if (e.target.matches("[data-action]")) syncAction();
+  });
+  form.addEventListener("input", (e) => { if (e.target.name === "advanced") syncKeep(); });
+  form.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.matches("[data-add]")) {
+      form.querySelector("[data-row-list]").append(document.getElementById("row-template").content.cloneNode(true));
+      changed();
+    } else if (btn.matches("[data-remove]")) {
+      btn.closest("[data-row]").remove(); syncKeep(); changed();
+    } else if (btn.matches("[data-to-yaml]") || btn.matches("[data-to-rows]")) {
+      const yaml = btn.matches("[data-to-yaml]");
+      form.querySelector("[data-mode]").value = yaml ? "advanced" : "rows";
+      form.querySelector("[data-rows]").hidden = yaml;
+      form.querySelector("[data-advanced]").hidden = !yaml;
+      changed();
+    }
+  });
+  syncAction();
+})();
+</script>
+{% endblock %}

@@ -216,3 +216,53 @@ def test_yaml_check_lists_watch_rules(settings):
     with make_client(settings) as client:
         r = client.post("/rules/yaml/check", data={"text": RULES_FILE}).text
     assert "Low ratio" in r and "Gone" in r
+
+
+def test_create_watch_rule_from_form(settings):
+    with rules_client(settings) as client:
+        assert client.get("/rules/new").status_code == 200
+        data = {"name": "Tiny ratio", "action": "watch", "field": ["ratio"], "op": ["<"], "value": ["0.01"]}
+        r = client.post("/rules/new", data=data, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/rules")
+        rule = file_rules(settings)[-1]
+        assert (rule.name, rule.action) == ("Tiny ratio", "watch")
+        assert "Tiny ratio" in client.get("/watch").text  # both torrents have ratio 0
+
+
+def test_form_errors_are_shown_and_nothing_written(settings):
+    with rules_client(settings) as client:
+        data = {"name": "Gone", "action": "watch", "field": ["size"], "op": [">"], "value": ["lots"]}
+        r = client.post("/rules/new", data=data)
+        assert r.status_code == 200 and "taille invalide" in r.text
+        data["value"] = ["1 GiB"]
+        r = client.post("/rules/new", data=data)  # "Gone" already exists
+        assert r.status_code == 200 and "nom de règle en double" in r.text
+    assert settings.seedkit_cleanup_rules.read_text() == RULES_FILE
+
+
+def test_edit_keeps_position_and_unknown_keys(settings):
+    with rules_client(settings) as client:
+        page = client.get("/rules/rules/1").text
+        assert 'value="Gone"' in page
+        data = {
+            "name": "Gone now",
+            "expected": "Gone",
+            "action": "propose",
+            "field": ["unregistered"],
+            "op": ["is"],
+            "value": [""],
+        }
+        client.post("/rules/rules/1", data=data)
+        assert [r.name for r in file_rules(settings)] == ["Low ratio", "Gone now", "Fast"]
+        r = client.post("/rules/rules/1", data=data | {"expected": "Gone"}, follow_redirects=False)
+        assert "toast=" in r.headers["location"]  # stale: the rule is now named "Gone now"
+        assert client.get("/rules/rules/9").status_code == 404
+
+
+def test_preview_shows_matches(settings):
+    with rules_client(settings) as client:
+        data = {"section": "rules", "name": "P", "action": "watch", "field": ["ratio"], "op": ["<"], "value": ["1"]}
+        r = client.post("/rules/preview", data=data).text
+        assert "Torrent aaaa" in r and "Torrent bbbb" in r
+        r = client.post("/rules/preview", data=data | {"value": ["oops"]}).text
+        assert "Torrent aaaa" not in r

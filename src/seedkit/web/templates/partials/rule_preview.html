@@ -1,0 +1,40 @@
+{% from "macros.html" import icon %}
+{% if errors %}
+  <article class="card" style="border-color:color-mix(in srgb, var(--status-critical) 45%, transparent)">
+    <div class="card-head" style="margin-bottom:10px"><h3 style="color:var(--critical-text)">{{ icon("x-circle", "sm") }} {{ _("{n} erreur(s)", n=errors | length) }}</h3></div>
+    <div class="stack" style="gap:8px">
+      {% for where, msg in errors %}<div style="font-size:13px">{% if where %}<code style="color:var(--critical-text)">{{ where }}</code>{% endif %}<div class="dim">{{ msg }}</div></div>{% endfor %}
+    </div>
+  </article>
+{% elif section == "protect" %}
+  <article class="card">
+    <div class="card-head" style="margin-bottom:10px"><h3>{{ icon("shield", "sm") }} {{ _("{n} torrents protégés", n=protected | length) }}</h3></div>
+    <div class="stack" style="gap:6px">
+      {% for t in protected[:50] %}<div class="ellipsis" style="font-size:13px" title="{{ t.name }}">{{ t.name }}</div>{% endfor %}
+      {% if protected | length > 50 %}<div class="muted">{{ _("et {n} autres", n=protected | length - 50) }}</div>{% endif %}
+    </div>
+  </article>
+{% elif result %}
+  <article class="card">
+    <div class="card-head" style="margin-bottom:10px">
+      <h3>{{ icon("search", "sm") }} {{ _("Aperçu") }}</h3>
+      <span class="dim">{% if result.inactive %}{{ result.inactive }}{% else %}{{ _("{n} torrents · {size}", n=result.matches | length, size=result.size | size) }}{% endif %}</span>
+    </div>
+    {% if result.blocked %}
+      <div class="stack" style="gap:4px; margin-bottom:10px">
+        {% for why, n in result.blocked.items() %}<div class="muted" style="font-size:12.5px">{{ icon("lock", "sm") }} {{ _("{n} écartés", n=n) }} : {{ why }}</div>{% endfor %}
+      </div>
+    {% endif %}
+    <div class="stack" style="gap:8px">
+      {% for m in result.matches[:50] %}
+        <div style="font-size:13px; min-width:0">
+          <div class="ellipsis title" title="{{ m.torrent.name }}">{{ m.torrent.name }}</div>
+          <div class="muted" style="font-size:12px">{{ m.tracker }} · {{ m.torrent.size | size }}{% if m.reasons %} · {{ m.reasons | join(" · ") }}{% endif %}</div>
+        </div>
+      {% else %}
+        <div class="muted">{{ _("Aucun torrent ne correspond pour l'instant.") }}</div>
+      {% endfor %}
+      {% if result.matches | length > 50 %}<div class="muted">{{ _("et {n} autres", n=result.matches | length - 50) }}</div>{% endif %}
+    </div>
+  </article>
+{% endif %}

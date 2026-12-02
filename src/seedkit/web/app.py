@@ -14,7 +14,20 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from seedkit import actions, analytics, autoclean, cleanup, engine, i18n, rulesedit, rulesfile, trackers, views
+from seedkit import (
+    actions,
+    analytics,
+    autoclean,
+    cleanup,
+    engine,
+    i18n,
+    rulesedit,
+    rulesfile,
+    rulesform,
+    trackers,
+    views,
+)
+from seedkit import ruleset as ruleset_mod
 from seedkit import watch as watching
 from seedkit.config import Settings, get_settings
 from seedkit.db import Torrent, make_engine, make_sessionmaker
@@ -444,6 +457,137 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
                 rules_path=str(rulesfile.path(settings)),
             )
         return RedirectResponse("/rules?" + urlencode({"toast": tr("Règles enregistrées")}), status_code=303)
+
+    # Rule form -----------------------------------------------------------------
+
+    MANAGED_KEYS = {"name", "action", "auto", "level", "notify", "when", "keep", "select", "delete_files", "grace"}
+
+    def form_page(request: Request, section: str, index: int | None, f: dict, errors, expected: str = ""):
+        by_key: dict[str, list[str]] = {}
+        for where, message in errors:
+            by_key.setdefault(where, []).append(message)
+        return render(
+            request,
+            "rule_form.html",
+            page="rules",
+            section=section,
+            index=index,
+            expected=expected,
+            f=f,
+            errors=errors,
+            by_key=by_key,
+            choices=rulesform_choices(),
+        )
+
+    def rulesform_choices() -> dict:
+        numeric = [name for name, kind in ruleset_mod.TORRENT_FIELDS.items() if kind in ruleset_mod.NUMERIC_KINDS]
+        return {
+            "fields": [(name, tr(engine.FIELD_LABELS[name]), kind) for name, kind in ruleset_mod.FIELDS.items()],
+            "ops": {kind: rulesform.operators(kind) for kind in set(ruleset_mod.FIELDS.values())},
+            "op_labels": {
+                ">=": "≥",
+                "<=": "≤",
+                ">": ">",
+                "<": "<",
+                "==": "=",
+                "!=": "≠",
+                "..": tr("entre"),
+                "in": tr("est l'un de"),
+                "contains": tr("contient"),
+                "regex": tr("regex"),
+                "is": tr("oui"),
+                "is_not": tr("non"),
+            },
+            "hints": {
+                "size": "500 MiB",
+                "duration": "45d",
+                "float": "0.1",
+                "int": "3",
+                "str": "Acme, Other",
+                "tags": "keep",
+                "text": "1080p",
+                "hnr": ", ".join(ruleset_mod.HNR_VALUES),
+                "duplicate": ", ".join(ruleset_mod.DUPLICATE_KINDS),
+                "bool": "",
+            },
+            "keep": ruleset_mod.KEEP_STRATEGIES,
+            "order_by": numeric,
+        }
+
+    @app.get("/rules/new", response_class=HTMLResponse)
+    def rule_new(request: Request, section: str = "rules"):
+        check_section(section)
+        f = rulesform.to_form({"action": "watch"}) | {"rows": [rulesform.Row("ratio", "<", "")]}
+        return form_page(request, section, None, f, [])
+
+    @app.get("/rules/{section}/{index}", response_class=HTMLResponse)
+    def rule_edit(request: Request, section: str, index: int):
+        check_section(section)
+        try:
+            rules = rulesedit.rules_of(rulesfile.read(settings), section)
+        except (ValueError, yaml.YAMLError):
+            return RedirectResponse("/rules/yaml", status_code=303)
+        if not 0 <= index < len(rules) or not isinstance(rules[index], dict):
+            raise HTTPException(404)
+        return form_page(request, section, index, rulesform.to_form(rules[index]), [], rules[index].get("name", ""))
+
+    async def save_rule_form(request: Request, section: str, index: int | None):
+        form = await request.form()
+        expected = str(form.get("expected") or "")
+        rule, errors = rulesform.from_form(form, section)
+        if not errors:
+            try:
+                text = rulesfile.read(settings)
+                if index is not None:
+                    current = rulesedit.rules_of(text, section)
+                    if 0 <= index < len(current) and isinstance(current[index], dict):
+                        rule = {k: v for k, v in current[index].items() if k not in MANAGED_KEYS} | rule
+                rulesfile.save(settings, rulesedit.upsert(text, section, rule, index, expected))
+            except rulesedit.StaleRule:
+                return _back(request, "/rules", toast=tr("La règle a changé entre-temps, recharge la page."))
+            except RuleSetError as exc:
+                errors = [
+                    ("name" if where in ("rules", "protect") else where, message) for where, message in exc.errors
+                ]
+            except (ValueError, yaml.YAMLError):
+                errors = [("", tr("Le fichier de règles contient des erreurs."))]
+        if errors:
+            return form_page(request, section, index, rulesform.echo(form), errors, expected)
+        return RedirectResponse("/rules?" + urlencode({"toast": tr("Règle enregistrée")}), status_code=303)
+
+    @app.post("/rules/new")
+    async def rule_create(request: Request):
+        section = str((await request.form()).get("section") or "rules")
+        check_section(section)
+        return await save_rule_form(request, section, None)
+
+    @app.post("/rules/preview", response_class=HTMLResponse)
+    async def rule_preview(request: Request):
+        form = await request.form()
+        section = str(form.get("section") or "rules")
+        check_section(section)
+        rule, errors = rulesform.from_form(form, section)
+        if errors:
+            return render(request, "partials/rule_preview.html", errors=errors, result=None)
+        parsed = parse_rules(yaml.safe_dump({section: [rule]}, sort_keys=False, allow_unicode=True))
+        _, current, _ = rulesfile.load(settings)
+        protect = current.protect if current is not None else ()
+        if section == "protect":
+            ruleset = ruleset_mod.RuleSet(1, parsed.protect, ())
+        else:
+            ruleset = ruleset_mod.RuleSet(1, protect, parsed.rules)
+        with db(request) as session:
+            ev = engine.evaluate(session, ruleset)
+            result = None if section == "protect" else (ev.watch or ev.results)[0]
+            protected = [t for t in analytics.active_torrents(session) if t.hash in ev.protected]
+        return render(
+            request, "partials/rule_preview.html", errors=[], result=result, protected=protected, section=section
+        )
+
+    @app.post("/rules/{section}/{index}")
+    async def rule_update(request: Request, section: str, index: int):
+        check_section(section)
+        return await save_rule_form(request, section, index)
 
     # Files (SMB) ------------------------------------------------------------------
 
