@@ -434,6 +434,44 @@ def _select(raw, path: str, errors: list) -> Select | None:
     return Select(order_by, descending, until_free, limit)
 
 
+MAX_NODES = 20_000
+
+
+class _Cycle(Exception):
+    pass
+
+
+def _expanded_size(obj, memo: dict, active: set) -> int:
+    """Number of values once YAML aliases are unfolded (memoised, so shared nodes cost nothing to count)."""
+    if not isinstance(obj, (dict, list)):
+        return 1
+    key = id(obj)
+    if key in memo:
+        return memo[key]
+    if key in active:
+        raise _Cycle
+    active.add(key)
+    size = 1
+    for child in obj.values() if isinstance(obj, dict) else obj:
+        size += _expanded_size(child, memo, active)
+        if size > MAX_NODES:
+            break
+    active.discard(key)
+    memo[key] = size
+    return size
+
+
+def check_structure(data) -> str | None:
+    """Why `data` cannot be evaluated (an anchor that contains itself, or aliases unfolding into a huge tree)."""
+    try:
+        size = _expanded_size(data, {}, set())
+    except _Cycle:
+        return tr("structure récursive : une ancre YAML se contient elle-même")
+    if size > MAX_NODES:
+        return tr("structure trop grande une fois les alias YAML déroulés (maximum {n} éléments)", n=MAX_NODES)
+    return None
+
+
 def parse(text: str) -> RuleSet:
     """Parse and validate a rules file. Raises RuleSetError listing every problem found."""
     try:
@@ -442,6 +480,8 @@ def parse(text: str) -> RuleSet:
         mark = getattr(exc, "problem_mark", None)
         where = tr("ligne {n}", n=mark.line + 1) if mark else "YAML"
         raise RuleSetError([(where, tr("YAML invalide : {error}", error=getattr(exc, "problem", exc)))]) from exc
+    if problem := check_structure(data):
+        raise RuleSetError([(tr("racine"), problem)])
     if not isinstance(data, dict):
         raise RuleSetError([(tr("racine"), tr("le fichier doit contenir « version », « protect » et « rules »"))])
     errors: list[tuple[str, str]] = []

@@ -517,6 +517,8 @@ EN: dict[str, str] = {
     "Corriger le YAML": "Fix the YAML",
     "Aucune de tes règles « Surveiller » ne trouve de torrent.": "None of your “Watch” rules finds a torrent.",
     "Voir les règles": "See the rules",
+    "structure récursive : une ancre YAML se contient elle-même": "recursive structure: a YAML anchor contains itself",
+    "structure trop grande une fois les alias YAML déroulés (maximum {n} éléments)": "structure too large once YAML aliases are unfolded (at most {n} items)",
     "Ctrl-Espace : suggestions · Ctrl-F : rechercher · Ctrl-S : enregistrer": "Ctrl-Space: suggestions · Ctrl-F: search · Ctrl-S: save",
     "Aide": "Help",
     "Place le curseur sur un champ pour voir son explication.": "Put the cursor on a field to see what it means.",

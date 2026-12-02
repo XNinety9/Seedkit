@@ -4,7 +4,7 @@ let fails = 0;
 function check(name, text, scope, expect) {
   const pos = text.indexOf("|"); const doc = text.replace("|", "");
   const ctx = cursorContext(EditorState.create({ doc }), pos, scope);
-  const got = ctx && { where: ctx.where, isValue: ctx.isValue, key: ctx.key, partial: ctx.partial };
+  const got = ctx && { where: ctx.where, isValue: ctx.isValue, key: ctx.key, partial: ctx.partial, ...(ctx.quote ? { quote: ctx.quote } : {}) };
   const ok = JSON.stringify(got) === JSON.stringify(expect);
   if (!ok) fails++;
   console.log(ok ? "ok  " : "FAIL", name, ok ? "" : JSON.stringify(got) + " != " + JSON.stringify(expect));
@@ -21,8 +21,9 @@ check("flow key", "rules:\n  - name: A\n    when: { ratio: \"< 1\", se|", "file"
 check("flow value", "rules:\n  - name: A\n    when: { hnr: at|", "file", { where: "when", isValue: true, key: "hnr", partial: "at" });
 check("flow nested any", "rules:\n  - name: A\n    when: { any: [ { rat|", "file", { where: "when", isValue: false, key: "", partial: "rat" });
 check("condition root key", "rat|", "condition", { where: "when", isValue: false, key: "", partial: "rat" });
-check("condition value", "ratio: \"<|", "condition", { where: "when", isValue: true, key: "ratio", partial: "<" });
+check("condition value", "ratio: \"<|", "condition", { where: "when", isValue: true, key: "ratio", partial: "<", quote: 1 });
 check("condition any item", "any:\n  - rat|", "condition", { where: "when", isValue: false, key: "", partial: "rat" });
 check("protect when", "protect:\n  - name: K\n    when:\n      ta|", "file", { where: "when", isValue: false, key: "", partial: "ta" });
+check("quoted value keeps its quote", "rules:\n  - name: A\n    when:\n      size: \"<|", "file", { where: "when", isValue: true, key: "size", partial: "<", quote: 1 });
 check("second rule key", "rules:\n  - name: A\n    when: { ratio: '< 1' }\n  - name: B\n    no|", "file", { where: "rule", isValue: false, key: "", partial: "no" });
 process.exit(fails ? 1 : 0);

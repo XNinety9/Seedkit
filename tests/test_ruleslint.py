@@ -112,3 +112,41 @@ def test_warnings_do_not_block_save(settings):
     text = "rules:\n  - name: A\n    action: watch\n    when: { ratio: '< 1', ratio: '< 2' }\n"
     r = client.post("/rules/yaml", data={"text": text}, follow_redirects=False)
     assert r.status_code == 303 and settings.seedkit_cleanup_rules.read_text() == text
+
+
+LAUGHS = (
+    "a: &a [x, x, x, x, x, x, x, x, x]\n"
+    + "".join(f"{n}: &{n} [{', '.join(['*' + p] * 9)}]\n" for p, n in zip("abcdefgh", "bcdefghi", strict=True))
+    + "rules: []\n"
+)
+
+
+def test_alias_bomb_is_rejected_quickly():
+    import time
+
+    start = time.perf_counter()
+    diags = ruleslint.lint(LAUGHS)
+    assert time.perf_counter() - start < 2
+    assert errors(diags)
+
+
+def test_recursive_anchor_is_an_error_not_a_crash():
+    for text in ("a: &a [*a]\nrules: []\n", "rules:\n- &r {name: x, when: {tracker: A}, sub: *r}\n"):
+        assert errors(ruleslint.lint(text))
+    assert errors(ruleslint.lint("&w {any: [*w]}\n", "condition"))
+
+
+def test_parse_rejects_alias_bombs_and_cycles():
+    import pytest
+
+    from seedkit.ruleset import RuleSetError, parse
+
+    for text in (LAUGHS, "rules:\n  - name: x\n    when: &w {any: [*w]}\n"):
+        with pytest.raises(RuleSetError):
+            parse(text)
+
+
+def test_duplicate_key_error_points_to_the_last_one():
+    text = 'rules:\n  - name: A\n    when:\n      size: "> 1 GiB"\n      size: lots\n'
+    (d,) = errors(ruleslint.lint(text))
+    assert (d.line, d.col) == where(text, "lots", 4)

@@ -12,7 +12,7 @@ from typing import Any
 import yaml
 
 from seedkit.i18n import t as tr
-from seedkit.ruleset import FIELDS, NUMERIC_KINDS, OPERATORS, RuleSetError, parse
+from seedkit.ruleset import FIELDS, NUMERIC_KINDS, OPERATORS, RuleSetError, check_structure, parse
 
 COMPARISONS = (">=", "<=", ">", "<", "==", "!=")
 COMBINATORS = ("any", "all", "not")
@@ -126,7 +126,10 @@ def from_form(form: Mapping[str, Any], section: str) -> tuple[dict, list[tuple[s
             when = yaml.safe_load(str(form.get("advanced") or "")) or {}
         except yaml.YAMLError as exc:
             errors.append(("advanced", tr("YAML invalide : {error}", error=getattr(exc, "problem", exc))))
-        if not isinstance(when, dict):
+        if problem := check_structure(when):
+            errors.append(("advanced", problem))
+            when = {}
+        elif not isinstance(when, dict):
             errors.append(("advanced", tr("un dictionnaire de conditions est attendu")))
             when = {}
         rows: list[Row] = []

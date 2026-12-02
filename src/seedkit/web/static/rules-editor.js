@@ -72,7 +72,7 @@ function flowState(text) {
 function cursorContext(state, pos, scope) {
   const doc = state.doc, line = doc.lineAt(pos);
   const before = line.text.slice(0, pos - line.from);
-  let path, isValue = false, key = "", partial = "";
+  let path, isValue = false, key = "", partial = "", quote = 0; // quote: the value starts with an opening quote
   let m;
   if ((m = KEY_LINE.exec(before))) {
     path = blockParents(doc, line.number, m[1].length + (m[2] ? m[2].length : 0));
@@ -88,11 +88,13 @@ function cursorContext(state, pos, scope) {
       path = path.concat([m[3]], f.stack);
       isValue = f.afterColon;
       key = f.afterColon ? f.key : "";
-      partial = f.partial.replace(/^["']/, "");
+      quote = /^["']/.test(f.partial) ? 1 : 0;
+      partial = f.partial.slice(quote);
     } else {
       isValue = true;
       key = m[3];
-      partial = m[4].replace(/^["']/, "");
+      quote = /^["']/.test(m[4]) ? 1 : 0;
+      partial = m[4].slice(quote);
     }
   } else {
     return null;
@@ -101,7 +103,7 @@ function cursorContext(state, pos, scope) {
   const keys = path.filter((k) => k !== "[]");
   if (scope === "condition") keys.unshift("rules", "when");
   const inList = path[path.length - 1] === "[]";
-  return { keys, inList, isValue, key, partial, where: whereFrom(keys) };
+  return { keys, inList, isValue, key, partial, quote, where: whereFrom(keys) };
 }
 
 function whereFrom(keys) {
@@ -240,7 +242,8 @@ function completions(scope) {
       else if (ctx.key === "order_by") options = Object.entries(schema.fields).filter(([, x]) => ["size", "duration", "float", "int"].includes(x.kind) && !x.global).map(([n, x]) => ({ label: n, detail: x.label, type: "property" }));
     }
     if (!options.length) return null;
-    return { from: word && ctx.isValue ? cx.pos - ctx.partial.length : from, options, validFor: /^[\w"<>=!. -]*$/ };
+    // a value replaces its opening quote too: the options carry their own quotes
+    return { from: ctx.isValue ? from - ctx.quote : from, options, validFor: /^["']?[\w<>=!. -]*$/ };
   };
 }
 

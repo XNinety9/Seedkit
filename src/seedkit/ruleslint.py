@@ -10,7 +10,7 @@ import yaml
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from seedkit.i18n import t as tr
-from seedkit.ruleset import FIELDS, RuleSetError, parse
+from seedkit.ruleset import FIELDS, RuleSetError, check_structure, parse
 
 MAX_TEXT = 200_000
 KNOWN_KEYS = set(FIELDS) | {
@@ -55,7 +55,8 @@ def _locate(root: Node | None, segments: list[str | int]) -> Node | None:
         if isinstance(seg, int) and isinstance(node, SequenceNode) and seg < len(node.value):
             node = node.value[seg]
         elif isinstance(seg, str) and isinstance(node, MappingNode):
-            pair = next(((k, v) for k, v in node.value if isinstance(k, ScalarNode) and k.value == seg), None)
+            # the last one: YAML keeps the last of duplicate keys, and so do the parser's errors
+            pair = next(((k, v) for k, v in reversed(node.value) if isinstance(k, ScalarNode) and k.value == seg), None)
             if pair is None:
                 return found
             key, value = pair
@@ -80,7 +81,11 @@ def _errors(text: str, root: Node | None, errors: list[tuple[str, str]], prefix:
     return result
 
 
-def _duplicate_keys(node: Node | None, text: str) -> list[Diagnostic]:
+def _duplicate_keys(node: Node | None, text: str, seen_nodes: set | None = None) -> list[Diagnostic]:
+    seen_nodes = set() if seen_nodes is None else seen_nodes
+    if id(node) in seen_nodes:  # an alias: already checked (and may be recursive)
+        return []
+    seen_nodes.add(id(node))
     found = []
     if isinstance(node, MappingNode):
         seen = set()
@@ -90,10 +95,10 @@ def _duplicate_keys(node: Node | None, text: str) -> list[Diagnostic]:
                     message = tr("clé en double : « {key} » (seule la dernière compte)", key=key.value)
                     found.append(_at(key, text, "warning", message))
                 seen.add(key.value)
-            found += _duplicate_keys(value, text)
+            found += _duplicate_keys(value, text, seen_nodes)
     elif isinstance(node, SequenceNode):
         for item in node.value:
-            found += _duplicate_keys(item, text)
+            found += _duplicate_keys(item, text, seen_nodes)
     return found
 
 
@@ -146,6 +151,8 @@ def lint(text: str, scope: str = "file") -> list[Diagnostic]:
         data = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         return [_yaml_error(exc), *_tabs(text)]
+    if problem := check_structure(data):
+        return [Diagnostic(0, 0, 0, 1, "error", problem)]
     warnings = _duplicate_keys(root, text) + _tabs(text)
     if scope == "condition":
         if data is None or data == {}:
