@@ -1,6 +1,7 @@
 import logging
 import time
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
@@ -25,6 +26,7 @@ from seedkit import (
     rulesedit,
     rulesfile,
     rulesform,
+    ruleslint,
     trackers,
     views,
 )
@@ -419,6 +421,13 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
     @app.post("/rules/rules/{index}/move")
     def rule_move(request: Request, index: int, name: str = Form(...), delta: int = Form(...)):
         return edit_rules(request, lambda text: rulesedit.move(text, index, 1 if delta > 0 else -1, name))
+
+    @app.post("/rules/lint")
+    def rules_lint(text: str = Form(""), scope: str = Form("file")):
+        diagnostics = ruleslint.lint(text, "condition" if scope == "condition" else "file")
+        return JSONResponse(
+            {"ok": not any(d.severity == "error" for d in diagnostics), "diagnostics": [asdict(d) for d in diagnostics]}
+        )
 
     @app.get("/rules/schema.json")
     def rules_schema():

@@ -29,6 +29,7 @@ A rules file is YAML:
 Conditions in a `when` mapping must all be true; `any: [...]`, `all: [...]` and `not: {...}` combine them.
 """
 
+import difflib
 import re
 from dataclasses import dataclass, field
 
@@ -313,6 +314,8 @@ def _condition(raw, path: str, errors: list) -> object | None:
                 items.append(_leaf(key, value))
             except (ValueError, TypeError) as exc:
                 errors.append((sub, str(exc)))
+        elif match := difflib.get_close_matches(str(key), FIELDS, n=1, cutoff=0.6):
+            errors.append((sub, tr("champ inconnu : tu voulais dire « {match} » ?", match=match[0])))
         else:
             errors.append((sub, tr("champ inconnu (champs possibles : {fields})", fields=", ".join(FIELDS))))
     return All(tuple(items))
@@ -327,9 +330,12 @@ def _rule(raw, path: str, errors: list, protect: bool) -> Rule | None:
     }  # fmt: skip
     for key in raw:
         if key not in allowed:
-            errors.append(
-                (f"{path}.{key}", tr("clé inconnue (clés possibles : {keys})", keys=", ".join(sorted(allowed))))
-            )
+            if match := difflib.get_close_matches(str(key), allowed, n=1, cutoff=0.6):
+                errors.append((f"{path}.{key}", tr("clé inconnue : tu voulais dire « {match} » ?", match=match[0])))
+            else:
+                errors.append(
+                    (f"{path}.{key}", tr("clé inconnue (clés possibles : {keys})", keys=", ".join(sorted(allowed))))
+                )
     name = str(raw.get("name") or "").strip()
     if not name:
         errors.append((f"{path}.name", tr("chaque règle doit avoir un nom")))
