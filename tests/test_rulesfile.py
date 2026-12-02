@@ -1,4 +1,4 @@
-from seedkit import analytics, engine, rulesfile, trackers
+from seedkit import engine, rulesfile, trackers
 from seedkit.collector import store
 from seedkit.db import KeyValue
 from seedkit.ruleset import RuleSet, parse
@@ -44,8 +44,7 @@ def watched(session, rules) -> set[str]:
 
 def test_defaults_match_old_watchlist(session):
     problem_library(session)
-    expected = {t.hash for t, _, _ in analytics.watchlist(session, NOW)}
-    assert "8" * 40 not in expected and "9" * 40 not in expected and "0" * 40 not in expected
+    expected = {c * 40 for c in "1234567"}  # what the hard-coded watch list (before watch rules) reported
     for lang in ("fr", "en"):
         assert watched(session, rulesfile.default_watch(lang)) == expected
 

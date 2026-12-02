@@ -48,18 +48,3 @@ def test_removed_torrents_are_flagged(session):
     store(session, [torrent("a" * 40)], now=NOW)
     assert session.get(Torrent, "b" * 40).removed_at == NOW
     assert [t.hash for t in analytics.active_torrents(session)] == ["a" * 40]
-
-
-def test_watchlist(session):
-    store(
-        session,
-        [
-            torrent("a" * 40),
-            torrent("b" * 40, tracker_msg="Unregistered torrent"),
-            torrent("c" * 40, state="stoppedUP"),  # paused without rule: legitimate
-            torrent("d" * 40, amount_left=1, num_complete=0, last_activity=NOW - 10 * DAY),
-        ],
-        now=NOW,
-    )
-    reasons = {t.hash[0]: reason for t, reason, _ in analytics.watchlist(session, now=NOW)}
-    assert reasons == {"b": "non enregistré sur le tracker", "d": "téléchargement mort (aucun seeder)"}

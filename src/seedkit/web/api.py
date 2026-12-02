@@ -3,6 +3,7 @@
 from fastapi import APIRouter, HTTPException, Request
 
 from seedkit import analytics, views
+from seedkit import watch as watching
 from seedkit.i18n import t as tr
 from seedkit.rules import HNR_LABELS
 
@@ -55,7 +56,7 @@ def dashboard(request: Request, window: str | None = None):
     if window is not None and window not in analytics.WINDOWS:
         raise HTTPException(400, tr("fenêtre inconnue"))
     with _db(request) as session:
-        d = views.dashboard(session, window)
+        d = views.dashboard(session, request.app.state.settings, window)
     ranked = lambda rows: [  # noqa: E731
         _torrent(r.torrent, r.tracker) | {"window_uploaded": r.uploaded, "efficiency": r.efficiency} for r in rows
     ]
@@ -80,7 +81,7 @@ def dashboard(request: Request, window: str | None = None):
         ],
         "top": ranked(d["top"]),
         "flop": ranked(d["flop"]),
-        "watch_count": len(d["watch"]),
+        "watch_count": d["watch"].count,
         "charts": {k: d["charts"][k] for k in ("daily", "hourly", "daily_total", "disk", "age")},
     }
 
@@ -111,12 +112,13 @@ def torrents(
 @router.get("/watch")
 def watch(request: Request):
     with _db(request) as session:
-        groups = views.watch_groups(session)
+        view = watching.evaluate(session, request.app.state.settings, fresh=True)
     return [
         {
-            "reason": tr(g["reason"]),
-            "critical": g["critical"],
-            "items": [_torrent(i["torrent"], i["tracker"], i["hnr"]) for i in g["items"]],
+            "reason": g.rule.name,
+            "critical": g.critical,
+            "rule": g.index,
+            "items": [_torrent(i.torrent, i.tracker, i.hnr) for i in g.items],
         }
-        for g in groups
+        for g in view.groups
     ]

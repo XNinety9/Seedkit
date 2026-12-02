@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from seedkit import actions, analytics, autoclean, cleanup, engine, i18n, rulesfile, trackers, views
+from seedkit import watch as watching
 from seedkit.config import Settings, get_settings
 from seedkit.db import Torrent, make_engine, make_sessionmaker
 from seedkit.i18n import t as tr
@@ -37,6 +38,7 @@ templates.env.globals.update(
     HnrStatus=HnrStatus,
     HNR_LABELS=HNR_LABELS,
     WINDOWS=list(analytics.WINDOWS),
+    rule_summary=engine.summary,
     STATUS_COLORS={
         "safe": "var(--status-good)",
         "pending": "var(--status-warning)",
@@ -145,7 +147,8 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
 
     def render(request: Request, name: str, page: str = "", **ctx) -> HTMLResponse:
         with db(request) as session:
-            watch_count = len(analytics.watchlist(session))
+            rulesfile.migrate(settings, session)
+            watch_count = watching.evaluate(session, settings).count
         return templates.TemplateResponse(
             request,
             name,
@@ -172,7 +175,7 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
         if window is not None and window not in analytics.WINDOWS:
             raise HTTPException(400)
         with db(request) as session:
-            data = views.dashboard(session, window)
+            data = views.dashboard(session, settings, window)
         template = "partials/performance.html" if is_htmx(request) else "dashboard.html"
         return render(request, template, page="dashboard", d=data)
 
@@ -199,8 +202,8 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
     @app.get("/watch", response_class=HTMLResponse)
     def watch(request: Request):
         with db(request) as session:
-            groups = views.watch_groups(session)
-        return render(request, "watch.html", page="watch", groups=groups)
+            view = watching.evaluate(session, settings, fresh=True)
+        return render(request, "watch.html", page="watch", view=view)
 
     @app.post("/watch/action")
     def watch_action(request: Request, action: str = Form(...), hashes: list[str] = Form(...)):

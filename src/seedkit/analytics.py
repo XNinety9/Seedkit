@@ -9,14 +9,10 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from seedkit.db import Snapshot, Torrent, TrackerAlias, TrackerRule
-from seedkit.rules import HnrResult, HnrStatus, hnr_status, is_problematic
+from seedkit.rules import HnrResult, hnr_status
 
 DAY = 86400
 WINDOWS = {"24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "all": None}
-# A download without seeders nor activity for this long is considered dead.
-DEAD_AFTER = 7 * DAY
-# A torrent still fetching metadata after this long is stuck.
-METADATA_STUCK_AFTER = 3600
 NO_TRACKER = "(aucun)"
 
 
@@ -210,37 +206,6 @@ def tracker_stats(session: Session, now: int | None = None, catalog: Catalog | N
         s.uploaded_window += week[t.hash][0]
         s.statuses[catalog.hnr(t, now).status] += 1
     return sorted(stats.values(), key=lambda s: s.size, reverse=True)
-
-
-def problem(t: Torrent, hnr: HnrResult, now: int) -> str:
-    """Why a torrent needs attention, or an empty string."""
-    if hnr.status == HnrStatus.AT_RISK:
-        return hnr.reason
-    reason = is_problematic(t, now)
-    if reason == "en pause":
-        return ""  # pausing a torrent that is not under H&R is a legitimate choice
-    if reason:
-        return reason
-    if t.state == "metaDL" and now - t.added_on > METADATA_STUCK_AFTER:
-        return "bloqué sur les métadonnées"
-    if t.amount_left > 0 and t.num_complete == 0 and now - t.last_activity > DEAD_AFTER:
-        return "téléchargement mort (aucun seeder)"
-    return ""
-
-
-def watchlist(
-    session: Session, now: int | None = None, catalog: Catalog | None = None
-) -> list[tuple[Torrent, str, HnrResult]]:
-    """Torrents needing attention, H&R risks first."""
-    now = now or int(time.time())
-    catalog = catalog or Catalog.load(session)
-    items = []
-    for t in active_torrents(session):
-        hnr = catalog.hnr(t, now)
-        if reason := problem(t, hnr, now):
-            items.append((t, reason, hnr))
-    items.sort(key=lambda i: (i[2].status != HnrStatus.AT_RISK, i[0].name.lower()))
-    return items
 
 
 AGE_BUCKETS = [(7, "< 1 sem."), (30, "< 1 mois"), (90, "< 3 mois"), (365, "< 1 an"), (None, "> 1 an")]

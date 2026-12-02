@@ -6,8 +6,9 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from seedkit import analytics
+from seedkit import analytics, watch
 from seedkit.analytics import Catalog
+from seedkit.config import Settings
 from seedkit.db import ActionLog, Torrent
 from seedkit.i18n import t as tr
 from seedkit.rules import HNR_LABELS, HnrResult, HnrStatus
@@ -55,7 +56,7 @@ def _fold(values: dict[str, int], palette: Palette) -> list[dict]:
     return sorted(items, key=lambda i: i["c"])
 
 
-def dashboard(session: Session, window: str | None = None, now: int | None = None) -> dict:
+def dashboard(session: Session, settings: Settings, window: str | None = None, now: int | None = None) -> dict:
     now = now or int(time.time())
     catalog = Catalog.load(session)
     window = window or default_window(session, now)
@@ -63,7 +64,7 @@ def dashboard(session: Session, window: str | None = None, now: int | None = Non
     palette = Palette.build(stats)
     overview = analytics.overview(session, now)
     ranked = analytics.ranking(session, window, now, catalog=catalog)
-    watch = analytics.watchlist(session, now, catalog)
+    watch_view = watch.evaluate(session, settings)
 
     labels, by_tracker = analytics.daily_upload_by_tracker(session, 30, now, catalog, top=len(stats) or 1)
     daily_values: dict[str, list[int]] = {}
@@ -92,7 +93,7 @@ def dashboard(session: Session, window: str | None = None, now: int | None = Non
         "palette": palette,
         "top": ranked[:6],
         "flop": list(reversed(ranked[-6:])) if ranked else [],
-        "watch": watch,
+        "watch": watch_view,
         "status_totals": status_totals,
         "charts": {
             "daily": {"labels": labels, "series": daily_series},
@@ -204,29 +205,6 @@ def torrents(
 
 
 # Watch list -----------------------------------------------------------------
-
-REASON_ICONS = {
-    "non enregistré sur le tracker": "x-circle",
-    "tracker en erreur": "radio-tower",
-    "erreur qBittorrent": "alert",
-    "fichiers manquants": "file-x",
-    "en pause": "pause",
-    "bloqué sur les métadonnées": "clock",
-    "téléchargement mort (aucun seeder)": "skull",
-}
-
-
-def watch_groups(session: Session, now: int | None = None) -> list[dict]:
-    catalog = Catalog.load(session)
-    groups: dict[str, dict] = {}
-    for t, reason, hnr in analytics.watchlist(session, now, catalog):
-        g = groups.setdefault(
-            reason,
-            {"reason": reason, "icon": REASON_ICONS.get(reason, "alert"), "items": [], "critical": False},
-        )
-        g["items"].append({"torrent": t, "tracker": catalog.name(t.tracker), "hnr": hnr})
-        g["critical"] |= hnr.status == HnrStatus.AT_RISK or t.unregistered
-    return sorted(groups.values(), key=lambda g: (not g["critical"], -len(g["items"])))
 
 
 def journal(session: Session, limit: int = 200) -> list[ActionLog]:

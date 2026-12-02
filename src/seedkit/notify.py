@@ -7,7 +7,7 @@ import time
 import requests
 from sqlalchemy.orm import Session
 
-from seedkit import analytics
+from seedkit import analytics, watch
 from seedkit.config import Settings
 from seedkit.db import KeyValue
 from seedkit.i18n import t as tr
@@ -45,8 +45,12 @@ def check_alerts(session: Session, settings: Settings, now: int | None = None) -
     if not settings.notifications_enabled:
         return []
     now = now or int(time.time())
+    view = watch.evaluate(session, settings, now)
     current = {
-        f"{tor.hash}|{reason}": f"{tor.name} — {tr(reason)}" for tor, reason, _ in analytics.watchlist(session, now)
+        f"{i.torrent.hash}|{g.rule.name}": f"{i.torrent.name} — {g.rule.name}"
+        for g in view.groups
+        if g.rule.notify
+        for i in g.items
     }
     already = set(_get(session, "alerts.sent", []))
     new = [label for key, label in current.items() if key not in already]
@@ -60,11 +64,11 @@ def check_alerts(session: Session, settings: Settings, now: int | None = None) -
     return new
 
 
-def summary_text(session: Session, now: int | None = None) -> str:
+def summary_text(session: Session, settings: Settings, now: int | None = None) -> str:
     now = now or int(time.time())
     o = analytics.overview(session, now)
     top = analytics.ranking(session, "24h", now)[:3]
-    watch = analytics.watchlist(session, now)
+    watched = watch.evaluate(session, settings, now).count
     lines = [
         tr("Upload 24 h : {day} · 7 j : {week}", day=human_size(o["uploaded_24h"]), week=human_size(o["uploaded_7d"])),
         tr("Ratio global : {ratio}", ratio=ratio(o["ratio"])),
@@ -73,7 +77,7 @@ def summary_text(session: Session, now: int | None = None) -> str:
     if top:
         lines.append(tr("Meilleurs seeds (24 h) :"))
         lines += [f"  {i}. {r.torrent.name} — {human_size(r.uploaded)}" for i, r in enumerate(top, 1)]
-    lines.append(tr("À surveiller : {n}", n=len(watch)) if watch else tr("Rien à signaler 👌"))
+    lines.append(tr("À surveiller : {n}", n=watched) if watched else tr("Rien à signaler 👌"))
     return "\n".join(lines)
 
 
@@ -85,7 +89,7 @@ def maybe_send_summary(session: Session, settings: Settings, now: int | None = N
     today = time.strftime("%Y-%m-%d", local)
     if local.tm_hour < settings.seedkit_summary_hour or _get(session, "summary.last", None) == today:
         return False
-    send(settings, tr("seedkit : résumé du jour"), summary_text(session, now))
+    send(settings, tr("seedkit : résumé du jour"), summary_text(session, settings, now))
     _put(session, "summary.last", today, now)
     session.commit()
     return True

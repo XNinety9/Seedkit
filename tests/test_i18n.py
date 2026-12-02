@@ -37,7 +37,7 @@ def used_keys() -> set[str]:
     # Keys built from data
     keys |= set(rules.HNR_LABELS.values())
     keys |= {label for _, label in analytics.AGE_BUCKETS}
-    keys |= set(views.REASON_ICONS) | {views.OTHERS}
+    keys |= {views.OTHERS}
     keys |= set(tui.SeedkitTUI.WINDOW_LABELS.values()) | set(tui.SeedkitTUI.SORT_KEYS)
     keys |= set(engine.FIELD_LABELS.values()) | set(engine.DUPLICATE_LABELS.values())
     keys |= {cleanup.DETAIL_WITH_DATA, cleanup.DETAIL_TORRENT_ONLY, cleanup.DETAIL_SHARED}

@@ -260,18 +260,21 @@ def _eval(cond, facts: dict, rule: Rule, ctx: _Context) -> tuple[bool, list[str]
         return False, []
     if isinstance(cond, Not):
         ok, _ = _eval(cond.item, facts, rule, ctx)
-        return (not ok), ([] if ok else [tr("pas : {what}", what=_summary(cond.item))])
+        return (not ok), ([] if ok else [tr("pas : {what}", what=summary(cond.item))])
     raise TypeError(cond)
 
 
-def _summary(cond) -> str:
+def summary(cond) -> str:
+    """A one-line description of a condition, for the UI."""
+    if cond is None:
+        return ""
     if isinstance(cond, Leaf):
         return _describe(cond)
     if isinstance(cond, All):
-        return " + ".join(_summary(c) for c in cond.items)
+        return " + ".join(summary(c) for c in cond.items)
     if isinstance(cond, Any):
-        return " | ".join(_summary(c) for c in cond.items)
-    return tr("pas : {what}", what=_summary(cond.item))
+        return " | ".join(summary(c) for c in cond.items)
+    return tr("pas : {what}", what=summary(cond.item))
 
 
 def _global_gate(rule: Rule, ctx: _Context) -> str:

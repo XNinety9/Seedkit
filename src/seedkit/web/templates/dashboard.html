@@ -129,15 +129,15 @@
 <section class="card mt">
   <div class="card-head">
     <div><h2>{{ _("À surveiller") }}</h2><div class="sub">{{ _("Torrents qui ont besoin d'un coup d'œil") }}</div></div>
-    {% if d.watch %}<a class="btn sm" href="/watch">{{ _("Tout voir ({n})", n=d.watch | length) }} {{ icon("chevron-right", "sm") }}</a>{% endif %}
+    {% if d.watch.groups %}<a class="btn sm" href="/watch">{{ _("Tout voir ({n})", n=d.watch.count) }} {{ icon("chevron-right", "sm") }}</a>{% endif %}
   </div>
-  {% if d.watch %}
+  {% if d.watch.groups %}
     <div class="stack" style="gap:8px">
-      {% for t, reason, hnr in d.watch[:5] %}
-        <div class="issue {{ 'critical' if hnr.status == 'at_risk' or t.unregistered }}">
+      {% for i, g in d.watch.items()[:5] %}
+        <div class="issue {{ 'critical' if g.critical }}">
           <div class="ic">{{ icon("alert") }}</div>
-          <div style="min-width:0"><div class="ellipsis title" style="font-weight:560">{{ t.name }}</div><div class="muted" style="font-size:12px">{{ tr(reason) }}</div></div>
-          {{ hnr_badge(hnr) }}
+          <div style="min-width:0"><div class="ellipsis title" style="font-weight:560">{{ i.torrent.name }}</div><div class="muted" style="font-size:12px">{{ g.rule.name }}</div></div>
+          {{ hnr_badge(i.hnr) }}
         </div>
       {% endfor %}
     </div>

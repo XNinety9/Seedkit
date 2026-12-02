@@ -507,6 +507,16 @@ EN: dict[str, str] = {
     "upload 30 j": "30d upload",
     "valeur attendue : true ou false": "expected value: true or false",
     "valeur attendue : {values}": "expected value: {values}",
+    "Les torrents trouvés par tes règles « Surveiller ». Rien n'est supprimé depuis cette page.": (
+        "Torrents found by your “Watch” rules. Nothing is deleted from this page."
+    ),
+    "Gérer les règles": "Manage rules",
+    "Le fichier de règles contient des erreurs : rien ne peut être surveillé.": (
+        "The rules file has errors: nothing can be watched."
+    ),
+    "Corriger le YAML": "Fix the YAML",
+    "Aucune de tes règles « Surveiller » ne trouve de torrent.": "None of your “Watch” rules finds a torrent.",
+    "Voir les règles": "See the rules",
     "non utilisable avec action: watch": "not allowed with action: watch",
     "réservé aux règles « action: watch »": "only for “action: watch” rules",
     "contredit « auto: {value} »": "contradicts “auto: {value}”",
