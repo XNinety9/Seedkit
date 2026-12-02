@@ -21,6 +21,7 @@ from seedkit import (
     cleanup,
     engine,
     i18n,
+    rulesdoc,
     rulesedit,
     rulesfile,
     rulesform,
@@ -418,6 +419,10 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
     @app.post("/rules/rules/{index}/move")
     def rule_move(request: Request, index: int, name: str = Form(...), delta: int = Form(...)):
         return edit_rules(request, lambda text: rulesedit.move(text, index, 1 if delta > 0 else -1, name))
+
+    @app.get("/rules/schema.json")
+    def rules_schema():
+        return JSONResponse(rulesdoc.schema())
 
     @app.get("/rules/yaml", response_class=HTMLResponse)
     def rules_editor(request: Request):

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from seedkit import analytics, cleanup, engine, i18n, rules, tui, views
+from seedkit import analytics, cleanup, engine, i18n, rules, rulesdoc, tui, views
 from seedkit.collector import store
 from seedkit.config import Settings
 from seedkit.i18n_en import EN
@@ -38,6 +38,8 @@ def used_keys() -> set[str]:
     keys |= set(rules.HNR_LABELS.values())
     keys |= {label for _, label in analytics.AGE_BUCKETS}
     keys |= {views.OTHERS}
+    keys |= {h for h, _ in rulesdoc.FIELD_HELP.values()} | set(rulesdoc.KEY_HELP.values())
+    keys |= set(rulesdoc.COMBINATOR_HELP.values())
     keys |= set(tui.SeedkitTUI.WINDOW_LABELS.values()) | set(tui.SeedkitTUI.SORT_KEYS)
     keys |= set(engine.FIELD_LABELS.values()) | set(engine.DUPLICATE_LABELS.values())
     keys |= {cleanup.DETAIL_WITH_DATA, cleanup.DETAIL_TORRENT_ONLY, cleanup.DETAIL_SHARED}
