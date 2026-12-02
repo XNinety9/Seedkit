@@ -274,3 +274,17 @@ def test_delete_confirmation_is_valid_javascript(settings):
         page = client.get("/rules").text
     assert "onsubmit='return confirm(" in page and 'onsubmit="return confirm(' not in page
     assert "A\\u0026B" in page and "&amp;amp;" not in page
+
+
+def test_editor_assets_only_on_editor_pages(settings):
+    with make_client(settings) as client:
+        for url in ("/rules/yaml", "/rules/new"):
+            page = client.get(url).text
+            assert 'type="importmap"' in page and "rules-editor.js" in page, url
+        assert 'type="importmap"' not in client.get("/").text
+
+
+def test_static_is_gzipped(settings):
+    with make_client(settings) as client:
+        r = client.get("/static/vendor/codemirror6/@codemirror/view/dist/index.js", headers={"accept-encoding": "gzip"})
+    assert r.status_code == 200 and r.headers.get("content-encoding") == "gzip"

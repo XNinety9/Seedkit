@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon %}
+{% from "macros.html" import icon, editor_assets %}
 {% set is_new = index is none %}
 {% set protect = section == "protect" %}
 {% block title %}{{ (_("Nouvelle protection") if protect else _("Nouvelle règle")) if is_new else f.name }}{% endblock %}
@@ -20,6 +20,7 @@
     {% if i is not none %}{{ field_errors("rows[" ~ i ~ "]") }}{% endif %}
   </div>
 {% endmacro %}
+{% block head %}{{ editor_assets() }}{% endblock %}
 {% block content %}
 <header class="page-head">
   <div>

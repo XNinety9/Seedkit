@@ -42,3 +42,8 @@
 {%- if short -%}{{ {"24h": _("24 h"), "7d": _("7 j"), "30d": _("30 j"), "all": _("Tout")}[w] }}
 {%- else -%}{{ {"24h": _("24 heures"), "7d": _("7 jours"), "30d": _("30 jours"), "all": _("depuis l'ajout")}[w] }}{%- endif -%}
 {%- endmacro %}
+
+{% macro editor_assets() -%}
+  <script type="importmap">{{ IMPORT_MAP | tojson }}</script>
+  <script type="module" src="/static/rules-editor.js"></script>
+{%- endmacro %}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon %}
+{% from "macros.html" import icon, editor_assets %}
 {% block title %}{{ _("Règles en YAML") }}{% endblock %}
+{% block head %}{{ editor_assets() }}{% endblock %}
 {% block content %}
 <header class="page-head">
   <div>

@@ -449,9 +449,10 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .editor-card { display: flex; flex-direction: column; }
 .code-editor {
   font-family: var(--mono) !important; font-size: 13px; line-height: 1.6; min-height: 640px; resize: vertical;
-  border: 0 !important; border-radius: 0 0 var(--radius) var(--radius) !important; padding: 16px 18px !important;
-  background: var(--surface) !important; tab-size: 2; white-space: pre; box-shadow: none !important;
+  border: 1px solid var(--border) !important; border-radius: var(--radius) !important; padding: 14px 16px !important;
+  background: var(--surface-2) !important; tab-size: 2; white-space: pre; box-shadow: none !important; width: 100%;
 }
+.editor-card .code-editor { border-width: 0 !important; border-radius: 0 0 var(--radius) var(--radius) !important; }
 .ref h4 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .ref pre { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 12px; overflow: auto; }
 .ref p { font-size: 12.5px; margin: 0; }

@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 import yaml
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -39,7 +40,7 @@ from seedkit.rules import HNR_LABELS, HnrStatus
 from seedkit.ruleset import RuleSetError
 from seedkit.ruleset import parse as parse_rules
 from seedkit.service import Service, last_smb_scan
-from seedkit.web import api
+from seedkit.web import api, codemirror
 from seedkit.web.format import FILTERS
 
 log = logging.getLogger(__name__)
@@ -55,6 +56,7 @@ templates.env.globals.update(
     HNR_LABELS=HNR_LABELS,
     WINDOWS=list(analytics.WINDOWS),
     rule_summary=engine.summary,
+    IMPORT_MAP=codemirror.import_map(),
     STATUS_COLORS={
         "safe": "var(--status-good)",
         "pending": "var(--status-warning)",
@@ -132,6 +134,7 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
         db_engine.dispose()
 
     app = FastAPI(title="seedkit", lifespan=lifespan)
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.state.sessions = sessions
     app.state.service = service
     app.state.settings = settings
