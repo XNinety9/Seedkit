@@ -12,6 +12,7 @@ from seedkit.cleanup import eligible
 from seedkit.collector import free_space
 from seedkit.db import Torrent
 from seedkit.i18n import t as tr
+from seedkit.qbit import TRACKER_ERROR_STATUSES
 from seedkit.ruleset import DEFAULT_KEEP, All, Any, Leaf, Not, Rule, RuleSet
 from seedkit.web.format import human_duration, human_size, number
 
@@ -67,6 +68,8 @@ def _facts(session: Session, torrents: list[Torrent], catalog: Catalog, now: int
             "state": t.state,
             "hnr": catalog.hnr(t, now).status.value,
             "unregistered": t.unregistered,
+            "tracker_error": t.tracker_status in TRACKER_ERROR_STATUSES,
+            "complete": t.amount_left == 0,
             "size": t.size,
             "uploaded": t.uploaded,
             "ratio": t.ratio,
@@ -123,12 +126,13 @@ class RuleResult:
 
 @dataclass
 class Evaluation:
-    results: list[RuleResult]
+    results: list[RuleResult]  # propose / auto rules
     candidates: list[Match]  # unique torrents, first matching rule wins
     protected: dict[str, str]  # hash → protect rule name
     disk_free: int | None
     groups: dict[str, list[duplicates.Group]]
     efficiency: dict[str, float]
+    watch: list[RuleResult] = field(default_factory=list)  # watch rules: no safety gate, never candidates
 
     @property
     def size(self) -> int:
@@ -308,15 +312,18 @@ def evaluate(session: Session, ruleset: RuleSet, now: int | None = None) -> Eval
             if t.hash not in protected and _eval(rule.when, facts[t.hash], rule, ctx)[0]:
                 protected[t.hash] = rule.name
 
-    results, candidates, claimed = [], [], set()
+    results, watch, candidates, claimed = [], [], [], set()
     for rule in ruleset.rules:
         result = RuleResult(rule)
-        results.append(result)
+        (watch if rule.watch else results).append(result)
         if not rule.enabled:
             result.inactive = tr("désactivée")
             continue
         result.inactive = _global_gate(rule, ctx)
         if result.inactive:
+            continue
+        if rule.watch:
+            result.matches = _select(rule, _watched(rule, torrents, facts, catalog, ctx), facts, disk_free)
             continue
         allowed = []
         for t in torrents:
@@ -338,7 +345,17 @@ def evaluate(session: Session, ruleset: RuleSet, now: int | None = None) -> Eval
             if m.torrent.hash not in claimed:
                 claimed.add(m.torrent.hash)
                 candidates.append(m)
-    return Evaluation(results, candidates, protected, disk_free, groups, efficiency)
+    return Evaluation(results, candidates, protected, disk_free, groups, efficiency, watch)
+
+
+def _watched(rule: Rule, torrents: list[Torrent], facts: dict, catalog: Catalog, ctx: _Context) -> list[Match]:
+    """Every torrent matching a watch rule: watching never deletes, so no protection or safety gate applies."""
+    matches = []
+    for t in torrents:
+        ok, reasons = _eval(rule.when, facts[t.hash], rule, ctx)
+        if ok:
+            matches.append(Match(t, catalog.name(t.tracker), rule, [r for r in reasons if r]))
+    return matches
 
 
 def _select(rule: Rule, matches: list[Match], facts: dict, disk_free: int | None) -> list[Match]:

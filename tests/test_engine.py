@@ -165,3 +165,36 @@ def test_background_load_never_creates_the_rules_file(settings):
     text, ruleset, errors = rulesfile.load(settings, create=False)
     assert (text, ruleset.rules, errors) == ("", (), [])
     assert not settings.seedkit_cleanup_rules.exists()
+
+
+WATCH = (
+    RULES
+    + """
+  - name: Low ratio
+    action: watch
+    when: { ratio: "< 0.1" }
+"""
+)
+
+
+def test_watch_ignores_gates_and_never_proposes(session):
+    library(session, extra=[torrent("z" * 40, tracker="other.acme.org", ratio=0.0, **OLD)])  # no H&R rule
+    ev = engine.evaluate(session, parse(WATCH), now=NOW)
+    watched = {m.torrent.hash for m in ev.watch[0].matches}
+    assert {"z" * 40, "k" * 40, "n" * 40} <= watched  # no H&R rule, protected, H&R not met
+    assert "z" * 40 not in {m.torrent.hash for m in ev.candidates}
+    assert all(r.rule.name != "Low ratio" for r in ev.results)
+    assert ev.watch[0].blocked == {}
+
+
+def test_watch_global_condition_unknown_is_idle(session):
+    library(session)  # no free space stored
+    rs = parse("rules:\n  - {name: Disk, action: watch, when: {disk_free: '< 1 TiB'}}")
+    ev = engine.evaluate(session, rs, now=NOW)
+    assert ev.watch[0].inactive and not ev.watch[0].matches
+
+
+def test_new_fields(session):
+    library(session, extra=[torrent("e" * 40, tracker_status=4, amount_left=5, **OLD)])
+    rs = parse("rules:\n  - {name: T, action: watch, when: {tracker_error: true, complete: false}}")
+    assert [m.torrent.hash for m in engine.evaluate(session, rs, now=NOW).watch[0].matches] == ["e" * 40]
