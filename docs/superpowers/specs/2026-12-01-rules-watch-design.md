@@ -84,7 +84,9 @@ Elles reproduisent `analytics.problem` :
 | Bloqués sur les métadonnées | `state: metaDL`, `age: "> 1h"` | warning | true |
 | Téléchargements morts | `complete: false`, `seeders: 0`, `inactive: "> 7d"` | warning | true |
 
-Elles sont ajoutées aux modèles FR et EN de `rulesfile.py`. Un torrent en pause n'est signalé que si son H&R
+Elles sont ajoutées aux modèles FR et EN de `rulesfile.py`. Les noms de règle doivent être uniques : la règle de
+nettoyage « Retirés du tracker » du modèle devient « Retirés du tracker (suppression) », et la migration la
+renomme de la même façon si elle porte encore l'ancien nom. Un torrent en pause n'est signalé que si son H&R
 est en danger, comme aujourd'hui.
 
 ### Migration
