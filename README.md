@@ -85,6 +85,13 @@ Chaque règle a un **effet** (`action`) :
 
 Le plus sûr : écrire une règle en `watch`, regarder ce qu'elle attrape, puis la passer en `propose`.
 
+L'éditeur YAML (page *Éditer le YAML* et condition avancée du formulaire) colore la syntaxe, numérote les lignes et
+valide pendant la frappe avec le même code que l'enregistrement : chaque erreur est signalée sur sa ligne, avec
+une suggestion pour un champ mal tapé, et des avertissements (clé en double, règle de nettoyage sans condition,
+tabulations) qui n'empêchent pas d'enregistrer. `Ctrl-Espace` propose les champs, valeurs et opérateurs possibles,
+avec leur explication ; le panneau d'aide décrit le champ sous le curseur et liste tous les champs à insérer d'un
+clic.
+
 ```yaml
 version: 1
 protect:                      # passent avant tout

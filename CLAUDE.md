@@ -32,13 +32,17 @@ uv run seedkit check | serve | collect | tui | backup DIR
   same_title / episode_in_pack), `releases.py` (analyse des noms de release), `autoclean.py` (règles `auto`,
   délai de grâce, table `AutoPending`), `rulesfile.py` (fichier `data/cleanup-rules.yaml`, modèles FR/EN, règles
   `watch` par défaut et migration unique des anciens fichiers), `rulesedit.py` (modifier une règle dans le YAML),
-  `rulesform.py` (formulaire ↔ règle).
+  `rulesform.py` (formulaire ↔ règle), `rulesdoc.py` (fiche de chaque champ et clé → `/rules/schema.json`),
+  `ruleslint.py` (erreurs du validateur + avertissements, avec ligne/colonne → `/rules/lint`).
 - `watch.py` : page « À surveiller » = résultat des règles `watch` (cache court pour le badge de navigation).
 - `actions.py` : reannounce, recheck, tags (verrou `SEEDKIT_ALLOW_ACTIONS`).
 - `retention.py`, `notify.py` (ntfy/Discord), `smb.py` (orphelins/manquants, lecture seule), `backup.py`.
 - `service.py` : tâches de fond (collecte, alertes, résumé, tags, compactage, scan SMB).
 - `views.py` : données des pages et de l'API (palette par tracker stable).
 - `web/` : FastAPI + Jinja + HTMX + Chart.js, assets embarqués dans `web/static` (pas de CDN, pas de build).
+  Éditeur YAML : `web/static/rules-editor.js` (module ES) sur CodeMirror 6, embarqué en modules ES dans
+  `web/static/vendor/codemirror6` et résolu par une import map (`web/codemirror.py`, versions figées ; mise à jour
+  avec `scripts/vendor_codemirror.py`). `tests/test_editor_js.py` vérifie le module avec Node s'il est installé.
   `web/api.py` : API JSON en lecture seule, consommée par la TUI.
 - `tui.py` : TUI Textual, client de l'API JSON.
 - `i18n.py` / `i18n_en.py` : traduction FR → EN US. Le texte français sert de clé : `_("…")` dans les templates
