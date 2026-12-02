@@ -35,32 +35,34 @@ pour écrire des règles sans aller chercher la doc ailleurs :
 
 ## Approches considérées
 
-1. **CodeMirror 5, fichiers UMD embarqués** dans `web/static/vendor/` (choisie). Aucun build, comme Chart.js et
-   htmx. Fournit la marge, la coloration YAML, la complétion (`show-hint`), le lint, l'annulation et la recherche.
-   Inconvénient : génération précédente (en maintenance), un peu moins bonne sur mobile.
-2. CodeMirror 6 pré-assemblé : plus moderne, mais exige npm + esbuild pour produire et mettre à jour le fichier.
-   Écarté, car il introduit une chaîne d'outils JS.
-3. Éditeur maison (textarea + calque coloré) : aucune dépendance, mais fragile (défilement, curseur, accents,
-   annulation) et beaucoup plus de travail. Écarté.
+1. **CodeMirror 6 via une import map** (choisie). Les modules ES de CodeMirror 6 sont copiés tels quels dans
+   `web/static/vendor/codemirror6/`, et une `<script type="importmap">` fait correspondre leurs noms
+   (`@codemirror/state`…) aux fichiers. Pas de build ni de CDN. Il lit vraiment le YAML (arbre syntaxique Lezer),
+   ce qui donne un contexte de curseur fiable, et la complétion montre une fiche à côté de chaque suggestion. Il
+   est activement maintenu. Coût : 17 paquets, environ 1,2 Mo non minifiés (environ 300 Ko compressés), et un
+   navigateur de 2023 ou plus récent (import maps).
+2. CodeMirror 5, fichiers UMD : plus simple à embarquer, mais il faut deviner le contexte par l'indentation, et
+   c'est une génération en maintenance. Écarté après discussion.
+3. Éditeur maison (textarea + calque coloré) : fragile, et beaucoup plus de travail. Écarté.
 
 ## Conception
 
 ### Fichiers embarqués
 
-CodeMirror **5.65.x**, la dernière version 5, en fichiers **minifiés**. Ils sont copiés une fois depuis le paquet
-npm `codemirror@5` et placés sous `web/static/vendor/codemirror/`, avec la licence MIT et un `VERSION` :
-
-- `codemirror.min.js` / `codemirror.min.css` ;
-- `mode/yaml.min.js` ;
-- `addon/hint/show-hint.min.js` / `.min.css` ;
-- `addon/lint/lint.min.js` / `.min.css` ;
-- `addon/selection/active-line.min.js` ;
-- `addon/edit/matchbrackets.min.js` ;
-- `addon/display/placeholder.min.js` ;
-- `addon/search/searchcursor.min.js`.
-
-Ces fichiers ne sont chargés que sur les pages qui ont un éditeur (bloc `head` dédié dans `base.html`). Le
-`Dockerfile` les inclut déjà via `web/static`.
+- Le script `scripts/vendor_codemirror.py` (Python, bibliothèque standard seulement) télécharge les tarballs
+  **aux versions figées** depuis `registry.npmjs.org`, vérifie leur `integrity` (sha512 du registre), et copie
+  pour chaque paquet son point d'entrée ESM et sa `LICENSE` sous `web/static/vendor/codemirror6/<paquet>/`. Il
+  écrit `versions.json`. Toutes les versions doivent dater de plus de deux semaines.
+- Paquets :
+  - `@codemirror/` : `state`, `view`, `language`, `commands`, `autocomplete`, `lint`, `search`, `lang-yaml`,
+    `streamparser` ;
+  - `@lezer/` : `common`, `highlight`, `lr`, `yaml` ;
+  - `@marijn/find-cluster-break`, `style-mod`, `crelt`, `w3c-keyname`.
+- Les fichiers copiés sont committés : le serveur ne télécharge jamais rien. Le script ne sert qu'à mettre à
+  jour.
+- La macro Jinja `editor_assets()` émet l'import map, puis `<script type="module" src="/static/rules-editor.js">`.
+  Elle n'est incluse que sur les pages qui ont un éditeur.
+- Le serveur active `GZipMiddleware` (FastAPI) pour les réponses de plus de 1 Ko.
 
 ### Schéma (serveur)
 
@@ -109,10 +111,16 @@ Les lignes et colonnes commencent à 0, comme CodeMirror.
 Le module `web/static/rules-editor.js` (sans build, sans dépendance autre que CodeMirror) expose
 `SeedkitEditor.attach(textarea, {scope, schemaUrl, lintUrl, helpPanel})` :
 
-- **Affichage** : CodeMirror remplace la `textarea` (`fromTextArea`, la `textarea` reste la source envoyée) avec
-  des numéros de ligne, une marge d'erreurs, la ligne active, des indentations de 2 espaces (Tab insère deux
-  espaces), et `lineWrapping` désactivé.
-- **Thème** `cm-s-seedkit` dans `seedkit.css`, uniquement à partir des variables existantes, donc correct en
+- **Affichage** : un `EditorView` est inséré juste avant la `textarea`, qui est ensuite cachée mais reste la
+  source envoyée avec le formulaire. L'éditeur a :
+  - les numéros de ligne, une marge d'erreurs et la ligne active ;
+  - la coloration via `@codemirror/lang-yaml` ;
+  - le repli et la mise en évidence des crochets ;
+  - l'annulation (historique) ;
+  - la recherche (`@codemirror/search`, Ctrl-F) ;
+  - Tab qui insère deux espaces (`indentWithTab`).
+- **Thème** : les classes `.cm-*` sont stylées dans `seedkit.css` (surface, marge, sélection, menus) et un
+  `HighlightStyle` donne aux jetons des classes CSS (`tok-*`) colorées dans `seedkit.css`, uniquement à partir des variables existantes, donc correct en
   clair et en sombre :
   - fond `--surface-2` et bordure visible (cela corrige l'éditeur invisible) ;
   - clés en `--text`, chaînes en `--good-text` ;
@@ -122,20 +130,20 @@ Le module `web/static/rules-editor.js` (sans build, sans dépendance autre que C
   - erreurs soulignées en `--status-critical`, avertissements en `--status-warning`.
 
   Hauteur : le contenu, entre 8 lignes (condition) ou 24 lignes (fichier) et 70vh, avec défilement au-delà.
-- **Lint** : appelle `lintUrl` à chaque modification (après 400 ms d'inactivité). Les diagnostics sont affichés
-  par l'addon lint (marge + soulignement + infobulle) et dans une liste sous l'éditeur (« 2 erreurs ·
+- **Lint** : la source `linter()` de `@codemirror/lint` appelle `lintUrl` (délai de 400 ms). Les diagnostics sont
+  affichés dans la marge, soulignés, et en infobulle et dans une liste sous l'éditeur (« 2 erreurs ·
   1 avertissement »), qui place le curseur au clic. Les réponses arrivées en retard sont ignorées (numéro de
   requête).
-- **Contexte du curseur** : une fonction lit les lignes au-dessus du curseur et l'indentation pour savoir où on
-  se trouve :
+- **Contexte du curseur** : il est lu dans l'arbre syntaxique YAML (`syntaxTree` : nœuds `Pair`, `Key`,
+  `BlockMapping`, `BlockSequence`, et leurs équivalents en style « flow »). En remontant les parents depuis le
+  curseur, on sait où on se trouve :
   - en position de clé dans `when` (ou dans un `any` / `all` / `not`), dans une règle, dans `select` ou à la
     racine ;
   - ou en position de valeur, et de quelle clé.
 
-  En mode `condition`, la racine est déjà `when`. Pas besoin d'un vrai analyseur YAML : la complétion ne devine
-  que le contexte, la validation reste au serveur.
-- **Complétion** (show-hint), à l'affichage automatique après une lettre ou après `: ` / `- `, et à la demande
-  avec Ctrl-Espace :
+  En mode `condition`, la racine est déjà `when`. La validation reste au serveur.
+- **Complétion** (`@codemirror/autocomplete`), automatique pendant la frappe et à la demande avec Ctrl-Espace. Chaque
+  suggestion a une fiche (`info`) affichée à côté du menu : explication, type, exemple. Elle propose :
   - clé dans `when` → les champs (libellé et type en grisé), puis `any` / `all` / `not`. Choisir `ratio` insère
     `ratio: "< 0.1"` avec la valeur sélectionnée, prête à être retapée ;
   - valeur d'un champ énuméré → ses valeurs (`at_risk`, `pending`…, `same_title`…, `true` / `false`) ;
@@ -149,8 +157,8 @@ Le module `web/static/rules-editor.js` (sans build, sans dépendance autre que C
     globaux). Un clic sur un champ insère `champ: exemple` à la position de clé la plus proche ;
   - le panneau se met à jour quand le curseur bouge (léger délai). Sans contexte reconnu, il montre la structure
     d'une règle.
-- **Raccourcis** : Ctrl-Espace (complétion), Ctrl-F (recherche, via searchcursor + une petite barre maison),
-  Ctrl-S (enregistrer le formulaire), Échap (fermer la complétion). Ils sont rappelés en une ligne sous
+- **Raccourcis** : Ctrl-Espace (complétion), Ctrl-F (recherche intégrée), Ctrl-S (enregistrer le formulaire),
+  Échap (fermer la complétion). Ils sont rappelés en une ligne sous
   l'éditeur.
 
 ### Intégration
@@ -166,7 +174,7 @@ Le module `web/static/rules-editor.js` (sans build, sans dépendance autre que C
   - son panneau d'aide s'affiche sous l'éditeur, dans la même carte, replié sur la fiche courante, avec un lien
     « tous les champs » pour déplier la liste. La colonne de droite est déjà occupée par l'aperçu des torrents ;
   - le passage lignes → YAML rafraîchit l'éditeur (`refresh()` quand il devient visible).
-- Si CodeMirror ne charge pas, la `textarea` reste visible, avec un style lisible (bordure + fond `--surface-2`).
+- Si CodeMirror ne charge pas (navigateur sans import maps, erreur réseau), la `textarea` reste visible, avec un style lisible (bordure + fond `--surface-2`).
 
 ### Tests
 
@@ -182,7 +190,10 @@ Le module `web/static/rules-editor.js` (sans build, sans dépendance autre que C
   - `scope=condition` → positions relatives au texte de la condition ;
   - texte valide → `ok` à vrai, sans diagnostic.
 - Les avertissements ne bloquent pas l'enregistrement (`/rules/yaml` accepte un fichier avec clé en double).
-- Les pages `/rules/yaml` et `/rules/new` incluent les fichiers CodeMirror. La page `/` ne les inclut pas.
+- Les pages `/rules/yaml` et `/rules/new` incluent l'import map. La page `/` ne l'inclut pas. Chaque fichier
+  référencé dans l'import map existe sous `web/static`.
+- `scripts/vendor_codemirror.py` : un test hors réseau vérifie que la liste des paquets du script correspond aux
+  entrées de l'import map.
 - Le JavaScript n'a pas de tests automatiques (le projet n'en a pas). Vérification manuelle : complétion,
   marques d'erreur, panneau, thèmes, EN.
 
