@@ -9,7 +9,7 @@
     <p>{{ _("Tes règles décident quoi proposer. Un torrent sans règle H&R, protégé ou dont le H&R n'est pas rempli n'est jamais touché.") }}</p>
   </div>
   <div class="row">
-    <a class="btn primary" href="/cleanup/rules">{{ icon("pencil", "sm") }} {{ _("Modifier les règles") }}</a>
+    <a class="btn primary" href="/rules">{{ icon("pencil", "sm") }} {{ _("Modifier les règles") }}</a>
   </div>
 </header>
 
@@ -17,7 +17,7 @@
   <div class="callout danger" style="margin-bottom:18px">{{ icon("alert") }}
     <div><strong>{{ _("Le fichier de règles contient des erreurs : aucune règle n'est appliquée.") }}</strong>
       <ul style="margin:6px 0 0; padding-left:18px">{% for where, msg in errors %}<li><code>{{ where }}</code> — {{ msg }}</li>{% endfor %}</ul>
-      <a href="/cleanup/rules" style="text-decoration:underline">{{ _("Ouvrir l'éditeur") }}</a>
+      <a href="/rules/yaml" style="text-decoration:underline">{{ _("Ouvrir l'éditeur") }}</a>
     </div>
   </div>
 {% else %}

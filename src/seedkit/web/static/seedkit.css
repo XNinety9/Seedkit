@@ -467,3 +467,20 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 details[open] > .rule-summary { border-bottom: 1px solid var(--border); }
 details[open] > .rule-summary .icon { transform: rotate(90deg); }
 .chip.reason { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* Rules page */
+.rule-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.rule-row:last-child { border-bottom: 0; }
+.rule-row.off .rule-main { opacity: .55; }
+.rule-name { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 600; }
+.rule-when { font-size: 12px; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; }
+.rule-count { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rule-actions { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.rule-actions form { margin: 0; }
+.badge.effect { gap: 5px; }
+@media (max-width: 760px) {
+  .rule-row { grid-template-columns: 1fr; gap: 8px; }
+  .rule-count { text-align: left; }
+  .rule-actions { justify-content: flex-start; }
+}
+.btn.icon-only { padding-inline: 8px; }

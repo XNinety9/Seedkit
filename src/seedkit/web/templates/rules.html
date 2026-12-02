@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, empty %}
+{% block title %}{{ _("Règles") }}{% endblock %}
+{% macro effect(rule) -%}
+  {%- if rule.watch -%}<span class="badge plain effect">{{ icon("alert", "sm") }} {{ _("Surveiller") }}</span>
+  {%- elif rule.auto -%}<span class="badge lock effect" title="{{ _('Suppression automatique après le délai de grâce') }}">{{ icon("clock", "sm") }} {{ _("Auto · {delay}", delay=rule.grace | duration) }}</span>
+  {%- else -%}<span class="badge downloading effect">{{ icon("sparkles", "sm") }} {{ _("Proposer") }}</span>
+  {%- endif -%}
+{%- endmacro %}
+{% macro actions(section, index, rule, last) %}
+  <div class="row rule-actions">
+    <form method="post" action="/rules/{{ section }}/{{ index }}/toggle"><input type="hidden" name="name" value="{{ rule.name }}">
+      <button class="btn sm {{ 'ghost' if not rule.enabled }}" title="{{ _('Activer ou désactiver') }}">{{ icon("check" if rule.enabled else "pause", "sm") }} {{ _("Active") if rule.enabled else _("Désactivée") }}</button></form>
+    {% if section == "rules" %}
+      <form method="post" action="/rules/rules/{{ index }}/move"><input type="hidden" name="name" value="{{ rule.name }}"><input type="hidden" name="delta" value="-1">
+        <button class="btn sm ghost icon-only" title="{{ _('Monter') }}" {{ "disabled" if index == 0 }}>{{ icon("chevron-up", "sm") }}</button></form>
+      <form method="post" action="/rules/rules/{{ index }}/move"><input type="hidden" name="name" value="{{ rule.name }}"><input type="hidden" name="delta" value="1">
+        <button class="btn sm ghost icon-only" title="{{ _('Descendre') }}" {{ "disabled" if last }}>{{ icon("chevron-down", "sm") }}</button></form>
+    {% endif %}
+    <a class="btn sm" href="/rules/{{ section }}/{{ index }}">{{ icon("pencil", "sm") }} {{ _("Modifier") }}</a>
+    <form method="post" action="/rules/{{ section }}/{{ index }}/delete" onsubmit="return confirm({{ _('Supprimer la règle « {name} » ?', name=rule.name) | tojson }})">
+      <input type="hidden" name="name" value="{{ rule.name }}">
+      <button class="btn sm ghost icon-only" title="{{ _('Supprimer') }}">{{ icon("trash", "sm") }}</button></form>
+  </div>
+{% endmacro %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow">{{ _("Règles") }}</div>
+    <h1>{{ _("Tes règles") }}</h1>
+    <p>{{ _("Chaque règle surveille des torrents, ou les propose à la suppression. Commence par « Surveiller » pour voir ce qu'une règle attrape, puis passe-la en « Proposer » quand tu lui fais confiance.") }}</p>
+  </div>
+  <div class="row">
+    {% if rows %}
+      <a class="btn" href="/rules/new?section=protect">{{ icon("shield", "sm") }} {{ _("Nouvelle protection") }}</a>
+      <a class="btn primary" href="/rules/new">{{ icon("check", "sm") }} {{ _("Nouvelle règle") }}</a>
+    {% endif %}
+    <a class="btn ghost" href="/rules/yaml">{{ icon("scroll", "sm") }} {{ _("Éditer le YAML") }}</a>
+  </div>
+</header>
+{% if not rows %}
+  <div class="card issue critical">
+    <div class="ic">{{ icon("alert") }}</div>
+    <div>{{ _("Le fichier de règles contient des erreurs ({n}). Corrige-le dans l'éditeur YAML pour gérer tes règles ici.", n=errors | length) }}
+      <a href="/rules/yaml" style="text-decoration:underline">{{ _("Corriger le YAML") }}</a></div>
+  </div>
+{% else %}
+  <section class="card flush">
+    <div class="card-head" style="padding:14px 18px; margin:0; border-bottom:1px solid var(--border)">
+      <div><h2>{{ _("Protections") }}</h2><div class="sub">{{ _("Un torrent protégé n'est jamais proposé à la suppression. Il reste visible dans « À surveiller ».") }}</div></div>
+    </div>
+    {% for rule, count in rows.protect %}
+      <div class="rule-row {{ 'off' if not rule.enabled }}">
+        <div class="rule-main">
+          <div class="rule-name">{{ icon("shield", "sm") }} {{ rule.name }}</div>
+          <div class="rule-when mono">{{ rule_summary(rule.when) }}</div>
+        </div>
+        <div class="rule-count"><b>{{ count }}</b> <span class="muted">{{ _("protégés") }}</span></div>
+        {{ actions("protect", loop.index0, rule, loop.last) }}
+      </div>
+    {% else %}
+      <div class="rule-row"><span class="muted">{{ _("Aucune protection.") }}</span></div>
+    {% endfor %}
+  </section>
+
+  <section class="card flush mt">
+    <div class="card-head" style="padding:14px 18px; margin:0; border-bottom:1px solid var(--border)">
+      <div><h2>{{ _("Règles") }}</h2><div class="sub">{{ _("Pour le nettoyage, l'ordre compte : la première règle qui retient un torrent le garde.") }}</div></div>
+    </div>
+    {% for rule, result in rows.rules %}
+      <div class="rule-row {{ 'off' if not rule.enabled }}">
+        <div class="rule-main">
+          <div class="rule-name">{{ effect(rule) }} {{ rule.name }}{% if rule.watch and rule.level == "critical" %} <span class="badge at_risk">{{ _("critique") }}</span>{% endif %}</div>
+          <div class="rule-when mono">{{ rule_summary(rule.when) }}</div>
+        </div>
+        <div class="rule-count">
+          {% if not rule.enabled %}<span class="muted">{{ _("désactivée") }}</span>
+          {% elif result.inactive %}<span class="muted">{{ result.inactive }}</span>
+          {% else %}
+            <b>{{ result.matches | length }}</b> <span class="muted">{{ _("trouvés") if rule.watch else _("proposés") }}</span>
+            {% if result.blocked %}<div class="muted" style="font-size:12px">{{ _("{n} écartés", n=result.blocked.values() | sum) }}</div>{% endif %}
+          {% endif %}
+        </div>
+        {{ actions("rules", loop.index0, rule, loop.last) }}
+      </div>
+    {% else %}
+      <div class="rule-row">{{ empty("list", _("Aucune règle"), _("Crée ta première règle pour surveiller ou nettoyer tes torrents.")) }}</div>
+    {% endfor %}
+  </section>
+{% endif %}
+{% endblock %}

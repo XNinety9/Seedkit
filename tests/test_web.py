@@ -40,7 +40,8 @@ PAGES = [
     "/watch",
     "/trackers",
     "/cleanup",
-    "/cleanup/rules",
+    "/rules",
+    "/rules/yaml",
     "/files",
     "/journal",
     "/api/status",
@@ -114,19 +115,19 @@ def test_import_rejects_garbage(settings):
 
 def test_rules_editor_check_and_save(settings):
     with make_client(settings) as client:
-        page = client.get("/cleanup/rules").text
+        page = client.get("/rules/yaml").text
         assert "Retirés du tracker" in page  # default template created on first visit
-        bad = client.post("/cleanup/rules/check", data={"text": "rules: [{name: x, when: {seed_time: 45d}}]"}).text
+        bad = client.post("/rules/yaml/check", data={"text": "rules: [{name: x, when: {seed_time: 45d}}]"}).text
         assert "opérateur manquant" in bad and "rules[0].when.seed_time" in bad
-        good = client.post("/cleanup/rules/check", data={"text": "rules: [{name: Gone, when: {unregistered: true}}]"})
+        good = client.post("/rules/yaml/check", data={"text": "rules: [{name: Gone, when: {unregistered: true}}]"})
         assert "Règles valides" in good.text and "Gone" in good.text
 
         # an invalid file is never written
-        r = client.post("/cleanup/rules", data={"text": "rules: [{when: {}}]"})
+        r = client.post("/rules/yaml", data={"text": "rules: [{when: {}}]"})
         assert "chaque règle doit avoir un nom" in r.text
         assert "Retirés du tracker" in settings.seedkit_cleanup_rules.read_text()
 
-        r = client.post("/cleanup/rules", data={"text": "rules: [{name: Gone, when: {unregistered: true}}]"})
+        r = client.post("/rules/yaml", data={"text": "rules: [{name: Gone, when: {unregistered: true}}]"})
         assert r.status_code == 200 and "Gone" in r.text
         assert settings.seedkit_cleanup_rules.read_text().startswith("rules: [{name: Gone")
         assert settings.seedkit_cleanup_rules.with_suffix(".yaml.bak").exists()
@@ -139,3 +140,79 @@ def test_cleanup_page_with_broken_rules_file(settings):
         assert "aucune règle n'est appliquée" in page
         r = client.post("/cleanup/delete", data={"hashes": ["b" * 40]}, follow_redirects=False)
         assert "erreurs" in unquote_plus(r.headers["location"])
+
+
+RULES_FILE = """\
+version: 1
+protect:
+  - name: Keep
+    when: { tag: keep }
+rules:
+  - name: Low ratio
+    action: watch
+    when: { ratio: "< 0.5" }
+  - name: Gone
+    when: { unregistered: true }
+  - name: Fast
+    action: auto
+    grace: 2d
+    when: { ratio: "> 100" }
+"""
+
+
+def rules_client(settings):
+    settings.seedkit_cleanup_rules.write_text(RULES_FILE)
+    return make_client(settings)
+
+
+def file_rules(settings, section="rules"):
+    from seedkit.ruleset import parse
+
+    return getattr(parse(settings.seedkit_cleanup_rules.read_text()), section)
+
+
+def test_rules_page_lists_rules_with_effects(settings):
+    with rules_client(settings) as client:
+        page = client.get("/rules").text
+    for text in ("Keep", "Low ratio", "Gone", "Fast", "Surveiller", "Proposer", "Auto · 2 j", "ratio &lt; 0,50"):
+        assert text in page, text
+    assert 'href="/rules/rules/1"' in page and 'href="/rules/protect/0"' in page
+
+
+def test_toggle_move_delete_write_the_file(settings):
+    with rules_client(settings) as client:
+        client.post("/rules/rules/1/toggle", data={"name": "Gone"})
+        assert not file_rules(settings)[1].enabled
+        client.post("/rules/rules/1/toggle", data={"name": "Gone"})
+        assert file_rules(settings)[1].enabled
+        client.post("/rules/rules/0/move", data={"name": "Low ratio", "delta": "1"})
+        assert [r.name for r in file_rules(settings)] == ["Gone", "Low ratio", "Fast"]
+        client.post("/rules/protect/0/delete", data={"name": "Keep"})
+        assert file_rules(settings, "protect") == ()
+        assert settings.seedkit_cleanup_rules.with_suffix(".yaml.bak").exists()
+
+
+def test_stale_index_refused(settings):
+    with rules_client(settings) as client:
+        r = client.post("/rules/rules/1/delete", data={"name": "Low ratio"}, follow_redirects=False)
+        assert r.status_code == 303 and "toast=" in r.headers["location"]
+    assert settings.seedkit_cleanup_rules.read_text() == RULES_FILE
+
+
+def test_old_editor_url_redirects(settings):
+    with make_client(settings) as client:
+        r = client.get("/cleanup/rules", follow_redirects=False)
+    assert r.status_code == 301 and r.headers["location"] == "/rules/yaml"
+
+
+def test_rules_page_with_broken_file(settings):
+    settings.seedkit_cleanup_rules.write_text("rules: oops")
+    with make_client(settings) as client:
+        page = client.get("/rules").text
+    assert 'href="/rules/yaml"' in page and "/toggle" not in page
+
+
+def test_yaml_check_lists_watch_rules(settings):
+    with make_client(settings) as client:
+        r = client.post("/rules/yaml/check", data={"text": RULES_FILE}).text
+    assert "Low ratio" in r and "Gone" in r

@@ -25,5 +25,14 @@
         </div>
       {% endfor %}
     </div>
+    {% if ev.watch %}
+      <h4 style="margin:14px 0 6px">{{ _("Surveiller") }}</h4>
+      <div class="stack" style="gap:6px">
+        {% for r in ev.watch %}
+          <div class="row" style="justify-content:space-between; font-size:13px"><span class="ellipsis">{{ r.rule.name }}</span>
+            <span class="dim">{% if r.inactive %}{{ r.inactive }}{% else %}{{ _("{n} trouvés", n=r.matches | length) }}{% endif %}</span></div>
+        {% endfor %}
+      </div>
+    {% endif %}
   </article>
 {% endif %}

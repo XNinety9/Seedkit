@@ -43,6 +43,7 @@
       {% endfor %}
       <div class="nav-label">{{ _("Outils") }}</div>
       {% set tools = [
+        ("rules", "/rules", "list", _("Règles")),
         ("cleanup", "/cleanup", "sparkles", _("Nettoyage")),
         ("files", "/files", "hard-drive", _("Fichiers (SMB)")),
         ("journal", "/journal", "scroll", _("Journal")),

@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 {% from "macros.html" import icon %}
-{% block title %}{{ _("Règles de nettoyage") }}{% endblock %}
+{% block title %}{{ _("Règles en YAML") }}{% endblock %}
 {% block content %}
 <header class="page-head">
   <div>
-    <div class="eyebrow"><a href="/cleanup">{{ _("Nettoyage") }}</a> · {{ _("Règles") }}</div>
-    <h1>{{ _("Règles de nettoyage") }}</h1>
+    <div class="eyebrow"><a href="/rules">{{ _("Règles") }}</a> · YAML</div>
+    <h1>{{ _("Règles en YAML") }}</h1>
     <p>{{ _("Le fichier est vérifié pendant que tu écris, et l'aperçu montre ce que chaque règle sélectionnerait. Rien n'est appliqué avant l'enregistrement.") }}
       <span class="mono muted" style="font-size:12px">{{ rules_path }}</span></p>
   </div>
 </header>
-<form method="post" action="/cleanup/rules" class="editor-layout">
+<form method="post" action="/rules/yaml" class="editor-layout">
   <div class="card flush editor-card">
     <div class="card-head" style="padding:14px 18px; margin:0; border-bottom:1px solid var(--border)">
       <h2>cleanup-rules.yaml</h2>
       <div class="row">
-        <a class="btn sm ghost" href="/cleanup">{{ _("Annuler") }}</a>
+        <a class="btn sm ghost" href="/rules">{{ _("Annuler") }}</a>
         <button class="btn sm primary">{{ icon("check", "sm") }} {{ _("Enregistrer") }}</button>
       </div>
     </div>
     <textarea name="text" id="rules-text" class="code-editor" spellcheck="false" autocomplete="off"
-              hx-post="/cleanup/rules/check" hx-trigger="input changed delay:500ms, load" hx-target="#rules-check">{{ text }}</textarea>
+              hx-post="/rules/yaml/check" hx-trigger="input changed delay:500ms, load" hx-target="#rules-check">{{ text }}</textarea>
   </div>
   <aside class="stack">
     <div id="rules-check">

@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from seedkit import actions, analytics, autoclean, cleanup, engine, i18n, rulesfile, trackers, views
+from seedkit import actions, analytics, autoclean, cleanup, engine, i18n, rulesedit, rulesfile, trackers, views
 from seedkit import watch as watching
 from seedkit.config import Settings, get_settings
 from seedkit.db import Torrent, make_engine, make_sessionmaker
@@ -349,20 +349,77 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
             request, "/cleanup", toast=tr("{n} torrent(s) supprimé(s), {size} libérés", n=len(deleted), size=freed)
         )
 
-    @app.get("/cleanup/rules", response_class=HTMLResponse)
+    @app.get("/cleanup/rules")
+    def old_rules_editor():
+        return RedirectResponse("/rules/yaml", status_code=301)
+
+    # Rules ---------------------------------------------------------------------
+
+    def rule_rows(session: Session, ruleset) -> dict:
+        evaluation = engine.evaluate(session, ruleset)
+        results = {r.rule.name: r for r in evaluation.results + evaluation.watch}
+        protected = [list(evaluation.protected.values()).count(r.name) for r in ruleset.protect]
+        return {
+            "protect": list(zip(ruleset.protect, protected, strict=True)),
+            "rules": [(r, results[r.name]) for r in ruleset.rules],
+        }
+
+    @app.get("/rules", response_class=HTMLResponse)
+    def rules_page(request: Request):
+        with db(request) as session:
+            rulesfile.migrate(settings, session)
+            _, ruleset, errors = rulesfile.load(settings)
+            rows = rule_rows(session, ruleset) if ruleset is not None else None
+        return render(request, "rules.html", page="rules", rows=rows, errors=errors)
+
+    def edit_rules(request: Request, change) -> RedirectResponse:
+        """Apply `change(text) -> text` to the rules file; refuse when the rule moved or the result is invalid."""
+        try:
+            rulesfile.save(settings, change(rulesfile.read(settings)))
+        except rulesedit.StaleRule:
+            return _back(request, "/rules", toast=tr("La règle a changé entre-temps, recharge la page."))
+        except (RuleSetError, ValueError):
+            return _back(request, "/rules", toast=tr("Le fichier de règles contient des erreurs."))
+        return _back(request, "/rules")
+
+    def check_section(section: str) -> None:
+        if section not in rulesedit.SECTIONS:
+            raise HTTPException(404)
+
+    @app.post("/rules/{section}/{index}/toggle")
+    def rule_toggle(request: Request, section: str, index: int, name: str = Form(...)):
+        check_section(section)
+
+        def change(text: str) -> str:
+            rules = rulesedit.rules_of(text, section)
+            enabled = 0 <= index < len(rules) and rules[index].get("enabled", True) is not False
+            return rulesedit.set_enabled(text, section, index, not enabled, name)
+
+        return edit_rules(request, change)
+
+    @app.post("/rules/{section}/{index}/delete")
+    def rule_delete(request: Request, section: str, index: int, name: str = Form(...)):
+        check_section(section)
+        return edit_rules(request, lambda text: rulesedit.remove(text, section, index, name))
+
+    @app.post("/rules/rules/{index}/move")
+    def rule_move(request: Request, index: int, name: str = Form(...), delta: int = Form(...)):
+        return edit_rules(request, lambda text: rulesedit.move(text, index, 1 if delta > 0 else -1, name))
+
+    @app.get("/rules/yaml", response_class=HTMLResponse)
     def rules_editor(request: Request):
         text, _, errors = rulesfile.load(settings)
         return render(
             request,
             "rules_editor.html",
-            page="cleanup",
+            page="rules",
             text=text,
             errors=errors,
             fields=engine.field_reference(),
             rules_path=str(rulesfile.path(settings)),
         )
 
-    @app.post("/cleanup/rules/check", response_class=HTMLResponse)
+    @app.post("/rules/yaml/check", response_class=HTMLResponse)
     def rules_check(request: Request, text: str = Form("")):
         try:
             ruleset = parse_rules(text)
@@ -372,7 +429,7 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
             evaluation = engine.evaluate(session, ruleset)
         return render(request, "partials/rules_check.html", errors=[], ev=evaluation)
 
-    @app.post("/cleanup/rules")
+    @app.post("/rules/yaml")
     def rules_save(request: Request, text: str = Form("")):
         try:
             rulesfile.save(settings, text)
@@ -380,13 +437,13 @@ def create_app(settings: Settings | None = None, start_jobs: bool = True, client
             return render(
                 request,
                 "rules_editor.html",
-                page="cleanup",
+                page="rules",
                 text=text,
                 errors=exc.errors,
                 fields=engine.field_reference(),
                 rules_path=str(rulesfile.path(settings)),
             )
-        return RedirectResponse("/cleanup?" + urlencode({"toast": tr("Règles enregistrées")}), status_code=303)
+        return RedirectResponse("/rules?" + urlencode({"toast": tr("Règles enregistrées")}), status_code=303)
 
     # Files (SMB) ------------------------------------------------------------------
 
